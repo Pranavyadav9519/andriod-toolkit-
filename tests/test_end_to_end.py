@@ -1,0 +1,170 @@
+"""Run the real commands. A small stand-in script plays the part of adb."""
+
+import contextlib
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest import mock
+
+from droidcheck.cli import main
+
+from . import samples
+
+FAKE_ADB = """#!{python}
+import os, sys
+from pathlib import Path
+args = sys.argv[1:]
+with open({log!r}, "a") as log:
+    log.write(" ".join(args) + "\\n")
+if args == ["devices"]:
+    print("List of devices attached")
+    for line in os.environ["FAKE_PHONES"].split(","):
+        if line: print(line.replace("=", "\\t"))
+    sys.exit()
+command = " ".join(args[3:])
+if command == os.environ.get("FAKE_FAIL"):
+    sys.exit("error: closed")
+answers = Path({answers!r})
+print((answers / command.replace(" ", "_")).read_text())
+"""
+
+
+class EndToEnd(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.dir = Path(temp.name)
+        self.log = self.dir / "adb.log"
+        answers, tools = self.dir / "answers", self.dir / "bin"
+        answers.mkdir()
+        tools.mkdir()
+        for command, text in {
+            "getprop ro.product.model": "Test Phone",
+            "getprop ro.build.version.release": "16",
+            "getprop ro.build.version.security_patch": "2026-12-01",
+            "dumpsys package": samples.PACKAGES,
+            "dumpsys accessibility": samples.ACCESSIBILITY,
+            "dumpsys device_policy": samples.DEVICE_POLICY,
+            "settings get secure enabled_notification_listeners": samples.LISTENER_SETTING,
+        }.items():
+            (answers / command.replace(" ", "_")).write_text(text)
+        adb = tools / "adb"
+        adb.write_text(
+            FAKE_ADB.format(python=sys.executable, log=str(self.log), answers=str(answers))
+        )
+        adb.chmod(0o755)
+        changes = {"PATH": f"{tools}:{os.environ['PATH']}", "FAKE_PHONES": "ABC=device"}
+        patch = mock.patch.dict(os.environ, changes)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def run_cli(self, *args, answer="yes"):
+        out, err = io.StringIO(), io.StringIO()
+        with (
+            mock.patch("builtins.input", return_value=answer),
+            contextlib.redirect_stdout(out),
+            contextlib.redirect_stderr(err),
+        ):
+            code = main([str(a) for a in args])
+        return code, out.getvalue(), err.getvalue()
+
+    def collect(self):
+        folder = self.dir / "phone"
+        self.assertEqual(self.run_cli("collect", folder)[0], 0)
+        return folder
+
+    def scan_json(self, target):
+        file = self.dir / "result.json"
+        code, text, err = self.run_cli("scan", target, "--json", file)
+        self.assertEqual(code, 0, err)
+        return json.loads(file.read_text()), text
+
+    def check_expected_findings(self, data):
+        found = {(f["package"], f["check"]): f["severity"] for f in data["findings"]}
+        self.assertEqual(found[("com.mxspy", "known-spyware")], "CRITICAL")
+        self.assertEqual(found[("com.example.syncservice", "risky-access")], "HIGH")
+        self.assertEqual(found[("com.example.halfhidden", "risky-access")], "HIGH")
+        self.assertEqual(found[("com.example.notes", "risky-access")], "MEDIUM")
+        self.assertEqual(data["not_checked"], [])
+        self.assertEqual(data["device"]["model"], "Test Phone")
+
+    def test_collect_then_scan(self):
+        folder = self.collect()
+        self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
+        data, text = self.scan_json(folder)
+        self.check_expected_findings(data)
+        self.assertLess(text.index("[CRITICAL]"), text.index("[HIGH]"))
+
+    def test_bug_report(self):
+        file = self.dir / "bugreport.zip"
+        with zipfile.ZipFile(file, "w") as archive:
+            archive.writestr("main_entry.txt", "bugreport-test.txt")
+            archive.writestr("bugreport-test.txt", samples.bugreport())
+        self.check_expected_findings(self.scan_json(file)[0])
+
+    def test_nothing_is_read_without_consent(self):
+        code, _, _ = self.run_cli("collect", self.dir / "phone", answer="no")
+        self.assertEqual(code, 1)
+        self.assertFalse(self.log.exists())
+        self.assertFalse((self.dir / "phone").exists())
+
+    def test_phone_problems_are_explained(self):
+        for phones, message in (
+            ("", "No phone found"),
+            ("ABC=unauthorized", "accept the USB debugging prompt"),
+            ("ABC=device,DEF=device", "--serial"),
+        ):
+            with self.subTest(phones=phones), mock.patch.dict(os.environ, FAKE_PHONES=phones):
+                code, _, err = self.run_cli("collect", self.dir / "phone")
+                self.assertEqual(code, 2)
+                self.assertIn(message, err)
+
+    def test_existing_folder_is_left_alone(self):
+        folder = self.collect()
+        before = (folder / "packages.txt").read_bytes()
+        self.assertEqual(self.run_cli("collect", folder)[0], 2)
+        self.assertEqual((folder / "packages.txt").read_bytes(), before)
+
+    def test_partial_collection(self):
+        with mock.patch.dict(os.environ, FAKE_FAIL="dumpsys device_policy"):
+            folder = self.collect()
+        data, text = self.scan_json(folder)
+        self.assertIn("NOT CHECKED", text)
+        self.assertEqual(len(data["not_checked"]), 1)
+
+    def test_failed_app_list_leaves_nothing_behind(self):
+        with mock.patch.dict(os.environ, FAKE_FAIL="dumpsys package"):
+            self.assertEqual(self.run_cli("collect", self.dir / "phone")[0], 2)
+        self.assertFalse((self.dir / "phone").exists())
+
+    def test_changed_evidence_is_noticed(self):
+        folder = self.collect()
+        with (folder / "packages.txt").open("a") as file:
+            file.write("\n")
+        self.assertIn("packages.txt was changed", self.scan_json(folder)[1])
+
+    def test_unreadable_evidence_is_never_called_clean(self):
+        folder = self.collect()
+        (folder / "packages.txt").write_text("error: closed")
+        code, out, err = self.run_cli("scan", folder)
+        self.assertEqual((code, out), (2, ""))
+        self.assertIn("nothing was checked", err)
+
+    def test_terminal_control_codes_are_removed(self):
+        folder = self.collect()
+        evil = "Packages:\n  Package [a.\x1b[2Jb] (1):\n    installerPackageName=\x1b]0;x\x07\n"
+        evil += "    x.CAMERA: granted=true\n    android.permission.CAMERA: granted=true\n"
+        (folder / "packages.txt").write_text(evil)
+        text = self.scan_json(folder)[1]
+        self.assertIn("a.?", text)
+        self.assertNotIn("\x1b", text)
+        self.assertNotIn("\x07", text)
+
+
+if __name__ == "__main__":
+    unittest.main()

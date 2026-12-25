@@ -1,0 +1,10 @@
+Current Device Policy Manager state:
+
+  Enabled Device Admins (User 0, provisioningState: 0):
+    com.example.syncservice/.Admin:
+      uid=10102
+      policies:
+        force-lock
+      com.example.nested/.NotAnAdmin:
+
+    mPasswordOwner=-1

@@ -1,0 +1,8 @@
+__pycache__/
+
+# Evidence and reports hold private data from a real phone. Never publish them.
+/my-phone*/
+bugreport*
+/report*.txt
+/report*.json
+*.zip

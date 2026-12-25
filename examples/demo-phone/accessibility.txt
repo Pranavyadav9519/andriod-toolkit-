@@ -1,0 +1,6 @@
+User state[
+     attributes:{id=0, touchExplorationEnabled=false}
+     Bound services:{Service[label=Sync, feedbackType[FEEDBACK_SPOKEN]]}
+     Enabled services:{{com.example.syncservice/com.example.syncservice.Reader}, {com.example.notes/.Helper}}
+     Binding services:{}
+     Crashed services:{{com.example.crashed/.Service}}
