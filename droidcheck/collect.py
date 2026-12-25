@@ -54,13 +54,28 @@ def run_adb(arguments, stdin=""):
     return run_tool("adb", arguments, stdin)
 
 
+def owner_agrees():
+    print("Only continue if this is your phone, or its owner is with you and agrees.")
+    try:
+        answer = input('Type "yes" to continue: ')
+    except EOFError:
+        answer = ""
+    if answer.strip().lower() == "yes":
+        return True
+    print('Stopped, because the answer was not "yes". The phone was not touched.')
+    return False
+
+
 def find_phone(serial=None):
     """Return the serial of the one phone to use."""
     lines = run_adb(["devices"]).decode("utf-8", errors="replace").splitlines()[1:]
     phones = dict(line.split("\t", 1) for line in lines if "\t" in line)
     if serial is None:
         if not phones:
-            raise CollectError("No phone found. Turn on USB debugging and plug the phone in.")
+            raise CollectError(
+                "No phone is connected yet. Either run: python3 -m droidcheck pair\n"
+                "or turn on USB debugging on the phone and plug it in with a cable."
+            )
         if len(phones) > 1:
             raise CollectError("More than one phone found. Choose one with --serial.")
         serial = next(iter(phones))

@@ -66,7 +66,10 @@ class EndToEnd(unittest.TestCase):
     def run_cli(self, *args, answer="yes"):
         out, err = io.StringIO(), io.StringIO()
         with (
-            mock.patch("builtins.input", return_value=answer),
+            mock.patch(
+                "builtins.input",
+                **({"return_value": answer} if isinstance(answer, str) else {"side_effect": answer}),
+            ),
             contextlib.redirect_stdout(out),
             contextlib.redirect_stderr(err),
         ):
@@ -115,7 +118,7 @@ class EndToEnd(unittest.TestCase):
 
     def test_phone_problems_are_explained(self):
         for phones, message in (
-            ("", "No phone found"),
+            ("", "droidcheck pair"),
             ("ABC=unauthorized", "accept the USB debugging prompt"),
             ("ABC=device,DEF=device", "--serial"),
         ):
@@ -141,6 +144,32 @@ class EndToEnd(unittest.TestCase):
         with mock.patch.dict(os.environ, FAKE_FAIL="dumpsys package"):
             self.assertEqual(self.run_cli("collect", self.dir / "phone")[0], 2)
         self.assertFalse((self.dir / "phone").exists())
+
+    def test_scan_before_collect_explains_the_order(self):
+        code, _, err = self.run_cli("scan", self.dir / "my-phone")
+        self.assertEqual(code, 2)
+        self.assertLess(err.index("droidcheck pair"), err.index("droidcheck collect"))
+        self.assertLess(err.index("droidcheck collect"), err.index("droidcheck scan"))
+
+    def test_guide_demo_words_and_wrong_keys(self):
+        code, out, _ = self.run_cli(answer=["hello", "1", "", "4", "", "5"])
+        self.assertEqual(code, 0)
+        self.assertIn("Please type a number from 1 to 5", out)
+        self.assertIn("TheTruthSpy", out)
+        self.assertIn("stalkerware ", out)
+
+    def test_guide_checks_a_phone_by_cable(self):
+        with contextlib.chdir(self.dir):
+            code, out, _ = self.run_cli(answer=["2", "3", "yes", "", "", "5"])
+            reports = list(self.dir.glob("my-phone-*/report.txt"))
+        self.assertEqual((code, len(reports)), (0, 1))
+        self.assertIn("TheTruthSpy", reports[0].read_text())
+        self.assertIn("python3 -m droidcheck collect my-phone-", out)
+
+    def test_guide_goes_on_after_an_error(self):
+        code, out, _ = self.run_cli(answer=["2", "4", "nothing.zip", "", "5"])
+        self.assertEqual(code, 0)
+        self.assertIn("That did not work", out)
 
     def test_changed_evidence_is_noticed(self):
         folder = self.collect()

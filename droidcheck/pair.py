@@ -13,7 +13,10 @@ What happens on the network, for the QR way:
 
 import re
 import secrets
+import shutil
+import socket
 import string
+import sys
 import time
 
 from .collect import CollectError, run_adb, run_tool
@@ -25,7 +28,42 @@ WAIT_CONNECT = 20
 PAUSE = 1
 
 LETTERS = string.ascii_letters + string.digits
+# Program -> the Kali package that provides it.
+QR_TOOLS = {"adb": "adb", "qrencode": "qrencode", "avahi-browse": "avahi-daemon avahi-utils"}
+CODE_WAY = "No QR code needed for this way: python3 -m droidcheck pair --code"
 ADDRESS = re.compile(r"(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})")
+
+
+def qr_problems():
+    """Everything that would stop the QR way, with the fix for each. Empty when ready."""
+    problems = []
+    missing = [package for tool, package in QR_TOOLS.items() if not shutil.which(tool)]
+    if missing:
+        problems.append("Some programs are missing. Run: sudo apt install " + " ".join(missing))
+    if shutil.which("avahi-browse"):
+        try:
+            announced(PAIRING)
+        except CollectError:
+            problems.append(
+                "The service that finds phones on the Wi-Fi is off. "
+                "Run: sudo systemctl start avahi-daemon"
+            )
+    if own_address().startswith("10.0.2."):
+        problems.append(
+            "Kali cannot see your Wi-Fi, because VirtualBox is in NAT mode. In VirtualBox open "
+            "Settings, Network, set Attached to: Bridged Adapter, then restart Kali."
+        )
+    return problems
+
+
+def own_address():
+    """This computer's address on the network. Only looks up the route, sends nothing."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+        try:
+            probe.connect(("192.0.2.1", 9))  # an address reserved for documentation
+            return probe.getsockname()[0]
+        except OSError:
+            return ""
 
 
 def new_secret(length):
@@ -36,7 +74,10 @@ def show_qr(name, password):
     # This layout is the one Android's scanner expects. The text goes in through stdin
     # so that the password does not show up in the list of running programs.
     text = f"WIFI:T:ADB;S:{name};P:{password};;"
-    qr = run_tool("qrencode", ["-t", "UTF8", "-o", "-"], stdin=text)
+    # Both styles set black and white themselves, so terminal color themes cannot spoil them.
+    unicode_ok = (sys.stdout.encoding or "").lower().replace("-", "") == "utf8"
+    style = "ANSIUTF8" if unicode_ok else "ANSI"
+    qr = run_tool("qrencode", ["-t", style, "-o", "-"], stdin=text)
     print(qr.decode("utf-8"), flush=True)
 
 
@@ -83,10 +124,18 @@ def connect(address):
 
 def pair_with_qr():
     name, password = "droidcheck" + new_secret(8), new_secret(12)
-    announced(PAIRING)  # fail now, not after the scan, if network discovery is missing
+    problems = qr_problems()
+    if problems:
+        raise CollectError(
+            "The QR code cannot work yet. Fix this first:\n"
+            + "\n".join(f"  - {problem}" for problem in problems)
+            + f"\n{CODE_WAY}"
+        )
     print("On the phone: Settings, Developer options, Wireless debugging,")
-    print("Pair device with QR code. Then scan this:\n")
+    print("Pair device with QR code. Then scan this")
+    print("with the phone. If it is cut off, make this window bigger or press Ctrl and minus.\n")
     show_qr(name, password)
+    print("Can't see a QR code? Press Ctrl+C, then run: python3 -m droidcheck pair --code")
     print(f"Waiting up to {WAIT} seconds. Press Ctrl+C to stop.", flush=True)
 
     found = wait_for(PAIRING, lambda seen, _: seen == name, WAIT)

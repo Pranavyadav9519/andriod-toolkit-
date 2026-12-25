@@ -64,6 +64,7 @@ phone ──> evidence.py ──> parsers/ ──> modules/ ──> report.py
 | File | Job |
 | --- | --- |
 | `cli.py` | Reads your command and calls the rest |
+| `guide.py` | The menu for beginners |
 | `pair.py` | Connects to a phone over Wi-Fi with a QR code |
 | `collect.py` | Copies evidence from a phone with adb |
 | `evidence.py` | Opens a collected folder or a bug report, so later steps see the same thing |

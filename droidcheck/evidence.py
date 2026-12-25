@@ -56,7 +56,14 @@ def load(path):
     if path.is_file() and zipfile.is_zipfile(path):
         return _load_bugreport(path)
     if not path.exists():
-        raise EvidenceError(f"{path} does not exist.")
+        raise EvidenceError(
+            f"There is no folder or file named {path} here yet.\n"
+            "scan reads evidence that you collect first. The order is:\n"
+            "  1. python3 -m droidcheck pair\n"
+            f"  2. python3 -m droidcheck collect {path}\n"
+            f"  3. python3 -m droidcheck scan {path}\n"
+            "Or run python3 -m droidcheck and let it guide you."
+        )
     raise EvidenceError(f"{path} is not a droidcheck folder or a bug report .zip.")
 
 

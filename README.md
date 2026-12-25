@@ -6,6 +6,9 @@ readable tool inspired by [MVT](https://github.com/mvt-project/mvt), written fro
 Use it only on your own phone, or with the owner's clear agreement. It only reads. It
 installs nothing on the phone, changes nothing, and sends nothing over the internet.
 
+**New to this? Read [docs/LEARN.md](docs/LEARN.md).** It explains every command and the order
+to use them in.
+
 ## Try it now, without a phone
 
 You need git and Python 3.11 or newer, which current Kali already has.
@@ -13,10 +16,10 @@ You need git and Python 3.11 or newer, which current Kali already has.
 ```bash
 git clone https://github.com/Pranavyadav9519/andriod-toolkit-.git droidcheck
 cd droidcheck
-python3 -m droidcheck scan examples/demo-phone
+python3 -m droidcheck
 ```
 
-The demo phone is made up. The scan should show one CRITICAL finding and several others.
+That opens a menu. Type `1` to scan a made-up phone. The scan should show one CRITICAL finding and several others.
 
 ## Check a real phone
 

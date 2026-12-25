@@ -5,18 +5,37 @@ import sys
 from pathlib import Path
 
 from . import __version__, evidence, iocs, report
-from .collect import CollectError, collect
+from .collect import CollectError, collect, owner_agrees
+from .guide import guide, show_setup
 from .pair import pair_with_code, pair_with_qr
 from .scanner import scan
+
+
+EXAMPLES = """\
+new here? run it with no command and follow the menu:
+  python3 -m droidcheck
+
+or do the steps yourself, in this order:
+  python3 -m droidcheck setup              1. see what is missing
+  python3 -m droidcheck pair               2. connect the phone
+  python3 -m droidcheck collect my-phone   3. copy the evidence into a new folder
+  python3 -m droidcheck scan my-phone      4. check it and read the report
+
+to learn what everything means, read docs/LEARN.md
+"""
 
 
 def build_parser():
     parser = argparse.ArgumentParser(
         prog="droidcheck",
         description="Look for spyware and stalkerware traces on an Android phone you own.",
+        epilog=EXAMPLES,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--version", action="version", version=__version__)
-    commands = parser.add_subparsers(dest="command", required=True)
+    commands = parser.add_subparsers(dest="command", metavar="command")
+    commands.add_parser("guide", help="menu that walks you through every step (the default)")
+    commands.add_parser("setup", help="see which programs are missing and how to get them")
 
     link = commands.add_parser("pair", help="connect to a phone over Wi-Fi with a QR code")
     link.add_argument("--code", action="store_true", help="type a pairing code instead")
@@ -33,18 +52,6 @@ def build_parser():
     check.add_argument("--json", metavar="FILE", help="also save the results as JSON")
     check.add_argument("--report", metavar="FILE", help="also save the report as text")
     return parser
-
-
-def owner_agrees():
-    print("Only continue if this is your phone, or its owner is with you and agrees.")
-    try:
-        answer = input('Type "yes" to continue: ')
-    except EOFError:
-        answer = ""
-    if answer.strip().lower() == "yes":
-        return True
-    print("Stopped. The phone was not touched.")
-    return False
 
 
 def run_pair(args):
@@ -89,12 +96,22 @@ def run_scan(args):
     return 0
 
 
+COMMANDS = {
+    None: lambda args: guide(),
+    "guide": lambda args: guide(),
+    "setup": lambda args: show_setup(),
+    "pair": run_pair,
+    "collect": run_collect,
+    "scan": run_scan,
+}
+
+
 def main(argv=None):
     args = build_parser().parse_args(argv)
     try:
-        return {"pair": run_pair, "collect": run_collect, "scan": run_scan}[args.command](args)
+        return COMMANDS[args.command](args)
     except (CollectError, evidence.EvidenceError, iocs.IndicatorError, OSError, EOFError) as error:
-        print("Error: " + report.clean(error), file=sys.stderr)
+        print("Error: " + report.clean_lines(error), file=sys.stderr)
         return 2
     except KeyboardInterrupt:
         print("\nStopped.", file=sys.stderr)

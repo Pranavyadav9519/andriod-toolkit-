@@ -50,11 +50,13 @@ class FakeNetwork:
 
 
 class Pairing(unittest.TestCase):
-    def run_pair(self, network, *args, answers=("yes",)):
+    def run_pair(self, network, *args, answers=("yes",), missing=(), own_address="192.168.1.5"):
         out, err = io.StringIO(), io.StringIO()
         with (
             mock.patch.object(pair, "run_tool", network.run_tool),
             mock.patch.object(pair, "run_adb", network.run_adb),
+            mock.patch.object(pair.shutil, "which", lambda tool: tool not in missing),
+            mock.patch.object(pair, "own_address", lambda: own_address),
             mock.patch.object(pair, "WAIT", 0.05),
             mock.patch.object(pair, "PAUSE", 0.01),
             mock.patch("builtins.input", side_effect=answers),
@@ -88,6 +90,31 @@ class Pairing(unittest.TestCase):
         code, _, err = self.run_pair(network)
         self.assertEqual((code, network.adb), (2, []))
         self.assertIn("Bridged Adapter", err)
+
+    def test_everything_missing_is_listed_at_once(self):
+        network = FakeNetwork()
+        code, _, err = self.run_pair(
+            network, missing=("qrencode", "avahi-browse"), own_address="10.0.2.15"
+        )
+        self.assertEqual((code, network.qr_text), (2, None))
+        self.assertIn("sudo apt install qrencode avahi-daemon avahi-utils", err)
+        self.assertIn("Bridged Adapter", err)
+        self.assertIn("pair --code", err)
+
+    def test_discovery_service_off(self):
+        network = FakeNetwork()
+        network.assert_browse = mock.Mock(side_effect=pair.CollectError("Daemon not running"))
+        code, _, err = self.run_pair(network)
+        self.assertEqual((code, network.qr_text), (2, None))
+        self.assertIn("sudo systemctl start avahi-daemon", err)
+
+    def test_code_way_works_without_the_qr_programs(self):
+        answers = ("yes", f"{PHONE}:2222", "123456", f"{PHONE}:4444")
+        code, _, _ = self.run_pair(
+            FakeNetwork(), "--code", answers=answers, missing=("qrencode", "avahi-browse"),
+            own_address="10.0.2.15",
+        )
+        self.assertEqual(code, 0)
 
     def test_refused_pairing_stops(self):
         network = FakeNetwork(right_password=False)

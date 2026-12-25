@@ -22,6 +22,10 @@ def clean(text):
     return "".join(c if c.isprintable() else "?" for c in str(text))
 
 
+def clean_lines(text):
+    return "\n".join(clean(line) for line in str(text).split("\n"))
+
+
 def as_text(result, evidence):
     lines = [f"droidcheck {__version__}", f"Evidence: {clean(evidence.source)}"]
     if evidence.device:
