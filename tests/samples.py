@@ -124,10 +124,11 @@ def bugreport():
     return "".join(
         [
             "[ro.product.model]: [Test Phone]\n[ro.build.version.release]: [16]\n",
+            section("CRITICAL notification", "  mMaxPackageEnqueueRate=5.0"),
             section("package_native", "decoy"),
             section("package", PACKAGES),
             section("accessibility", ACCESSIBILITY),
             section("device_policy", DEVICE_POLICY),
-            section("HIGH notification", LISTENER_SECTION),
+            section("notification", LISTENER_SECTION),
         ]
     )

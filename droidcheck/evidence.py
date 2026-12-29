@@ -111,7 +111,11 @@ def _load_bugreport(path):
         if section is not None:
             texts[name] = section
     if "packages" not in texts:
-        raise EvidenceError(f"{path} has no list of installed apps. Is it an Android bug report?")
+        raise EvidenceError(
+            f"{path} has no list of installed apps, so nothing was checked. Slow phones can run "
+            "out of time while making a bug report. Restart the phone and take a new one, or "
+            "use USB or Wi-Fi."
+        )
 
     device = {}
     for key, prop in (
@@ -142,15 +146,17 @@ def _main_report(archive):
 
 
 def extract_section(report, service):
-    """Output of one service from a bug report, None if missing."""
+    """Output of one service from a bug report, None if missing.
+
+    Some services are in there twice, first a short CRITICAL dump and later the full one.
+    """
     start = re.compile(rf"DUMP OF SERVICE (?:(?:CRITICAL|HIGH|NORMAL) )?{re.escape(service)}:")
-    lines = None
+    lines, inside, found = [], False, False
     for line in report.splitlines():
-        if lines is None:
-            if start.fullmatch(line.strip()):
-                lines = []
+        if start.fullmatch(line.strip()):
+            inside = found = True
         elif line.startswith("-" * 70) or re.match(r"-+ [\d.]+s was the duration of", line):
-            break
-        else:
+            inside = False
+        elif inside:
             lines.append(line)
-    return None if lines is None else "\n".join(lines)
+    return "\n".join(lines) if found else None
