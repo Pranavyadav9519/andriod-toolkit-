@@ -1,25 +1,41 @@
 """Load indicators of compromise (IOCs): published clues that point to known spyware.
 
 The files use STIX 2, the standard format that MVT and many research groups share.
-This version uses one kind of indicator, the app's package name.
+Three kinds are used, from weakest to strongest clue: the app's package name, the
+certificate of whoever signed it, and the exact fingerprint of its file.
 """
 
 import json
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 BUNDLED = Path(__file__).parent / "data" / "stalkerware.stix2"
 
-APP_ID = re.compile(r"\[\s*app:id\s*=\s*'([^']+)'\s*\]")
+PATTERN = re.compile(
+    r"\[\s*(app:id|app:cert\.sha1|file:hashes\.(?:sha256|'SHA-256'))\s*=\s*'([^']+)'\s*\]"
+)
 
 
 @dataclass(frozen=True)
 class Indicator:
-    package: str
-    family: str  # the spyware product the package belongs to
+    family: str  # the spyware product it belongs to
     watchware: bool  # openly sold monitoring apps, such as parental controls
     source: str
+
+
+@dataclass
+class Indicators:
+    names: dict[str, Indicator] = field(default_factory=dict)
+    certificates: dict[str, Indicator] = field(default_factory=dict)  # SHA-1, lower case
+    files: dict[str, Indicator] = field(default_factory=dict)  # SHA-256, lower case
+    unused: int = 0  # indicators of kinds that droidcheck cannot check yet
+
+    def add(self, other):
+        self.names |= other.names
+        self.certificates |= other.certificates
+        self.files |= other.files
+        self.unused += other.unused
 
 
 class IndicatorError(Exception):
@@ -27,7 +43,6 @@ class IndicatorError(Exception):
 
 
 def load_indicators(path):
-    """Return ({package name: Indicator}, number of indicators of other kinds)."""
     path = Path(path)
     try:
         bundle = json.loads(path.read_text(encoding="utf-8"))
@@ -42,20 +57,25 @@ def load_indicators(path):
         if o.get("type") == "relationship" and o.get("target_ref") in malware
     }
 
-    found, unused = {}, 0
+    found = Indicators()
     for item in objects:
         if item.get("type") != "indicator":
             continue
-        match = APP_ID.fullmatch(str(item.get("pattern", "")).strip())
+        match = PATTERN.fullmatch(str(item.get("pattern", "")).strip())
         if not match:
-            unused += 1
+            found.unused += 1
             continue
         family = family_of.get(item.get("id"), {})
-        package = match.group(1)
-        found[package] = Indicator(
-            package=package,
+        indicator = Indicator(
             family=str(family.get("name") or "an unnamed threat"),
             watchware="watchware" in str(family.get("description", "")).lower(),
             source=path.name,
         )
-    return found, unused
+        kind, value = match.groups()
+        if kind == "app:id":
+            found.names[value] = indicator
+        elif kind == "app:cert.sha1":
+            found.certificates[value.lower()] = indicator
+        else:
+            found.files[value.lower()] = indicator
+    return found

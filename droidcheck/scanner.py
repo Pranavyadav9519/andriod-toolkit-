@@ -3,8 +3,9 @@
 from dataclasses import dataclass
 
 from .evidence import EvidenceError
-from .iocs import Indicator
+from .iocs import Indicators
 from .modules import CHECKS
+from .parsers.app_files import AppFile, parse_app_files
 from .parsers.packages import App, parse_packages
 from .parsers.special_access import (
     parse_accessibility,
@@ -21,7 +22,8 @@ class Phone:
     accessibility: set[str] | None
     device_admins: set[str] | None
     notification_listeners: set[str] | None
-    indicators: dict[str, Indicator]
+    app_files: dict[str, AppFile] | None
+    indicators: Indicators
 
 
 @dataclass
@@ -46,6 +48,7 @@ def build_phone(evidence, indicators):
         accessibility=parse("accessibility", parse_accessibility),
         device_admins=parse("device_policy", parse_device_admins),
         notification_listeners=parse("notification_listeners", parse_notification_listeners),
+        app_files=parse("app_files", parse_app_files),
         indicators=indicators,
     )
 

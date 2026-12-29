@@ -7,7 +7,7 @@ PACKAGE = re.compile(r"^  Package \[([^\]]+)\]")
 SHARED_USER = re.compile(r"^  SharedUser \[([^\]]+)\]")
 USER = re.compile(r"^\s+User \d+:.*\binstalled=(true|false)")
 GRANTED = re.compile(r"^\s+([\w.]+): granted=true\b")
-PROPERTY = re.compile(r"^\s+(sharedUser|pkgFlags|installerPackageName|firstInstallTime)=(.*)$")
+PROPERTY = re.compile(r"^\s+(sharedUser|pkgFlags|installerPackageName|firstInstallTime|codePath)=(.*)$")
 
 
 @dataclass
@@ -19,6 +19,7 @@ class App:
     installed: bool = True
     granted: set[str] = field(default_factory=set)
     shared_user: str | None = None
+    code_path: str | None = None  # where the app's files are on the phone
 
 
 def parse_packages(text):
@@ -77,6 +78,8 @@ def _set_property(app, key, value):
         app.installer = None if value in ("", "null") else value
     elif key == "firstInstallTime":
         app.first_installed = app.first_installed or value
+    elif key == "codePath":
+        app.code_path = value
     elif key == "sharedUser":
         # SharedUserSetting{cb92b86 android.uid.system/1000}
         match = re.search(r"\{\S+ ([^/}]+)/", value)

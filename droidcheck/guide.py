@@ -47,10 +47,11 @@ accessibility  Lets an app read the screen and press buttons. Made for disabled 
 device admin   Lets an app lock the phone. It also makes the app harder to remove.
 sideloaded     Installed from outside an app store, for example from a website.
 indicator      A published clue that points to known spyware, such as an app's name.
+certificate    A digital signature that shows which maker an app comes from.
 adb            Android's official tool for talking to a phone from a computer.
 pairing        Phone and computer agreeing, once, to trust each other.
 
-CRITICAL       The app's name is on the stalkerware list.
+CRITICAL       The app's name, maker or file is on the stalkerware list.
 HIGH           Strong warning signs. Look at this app first.
 MEDIUM, LOW    Weaker signs. Often a normal app that you know.
 
@@ -149,7 +150,7 @@ def new_folder():
 
 def show_scan(path):
     data = evidence.load(path)
-    indicators, _ = iocs.load_indicators(iocs.BUNDLED)
+    indicators = iocs.load_indicators(iocs.BUNDLED)
     text = report.as_text(scan(data, indicators), data)
     print(text, end="")
     return text

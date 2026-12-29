@@ -2,8 +2,8 @@
 
     python3 tools/update_iocs.py
 
-Downloads the Echap list and keeps only what droidcheck uses: app names and the
-products they belong to. Nothing about you or your phone is sent.
+Downloads the Echap list and keeps only what droidcheck uses: app names,
+signing certificates, file fingerprints, and the products they belong to. Nothing about you or your phone is sent.
 """
 
 import json
@@ -12,7 +12,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from droidcheck.iocs import APP_ID, BUNDLED, load_indicators  # noqa: E402
+from droidcheck.iocs import BUNDLED, PATTERN, load_indicators  # noqa: E402
 
 URL = (
     "https://raw.githubusercontent.com/AssoEchap/stalkerware-indicators/"
@@ -28,7 +28,7 @@ KEEP = {
 def trim(bundle):
     objects = bundle["objects"]
     wanted = {
-        o["id"] for o in objects if o["type"] == "indicator" and APP_ID.fullmatch(o["pattern"])
+        o["id"] for o in objects if o["type"] == "indicator" and PATTERN.fullmatch(o["pattern"])
     }
     kept = [
         o
@@ -47,12 +47,15 @@ def main():
         bundle = trim(json.load(response))
     new = BUNDLED.with_suffix(".new")
     new.write_text(json.dumps(bundle, indent=0), encoding="utf-8")
-    count = len(load_indicators(new)[0])
-    if count < 100:
+    found = load_indicators(new)
+    if min(len(found.names), len(found.certificates), len(found.files)) < 100:
         new.unlink()
-        sys.exit(f"Only {count} app names in the download. Kept the old list.")
+        sys.exit("The download looks incomplete. Kept the old list.")
     new.replace(BUNDLED)
-    print(f"Saved {count} app names.")
+    print(
+        f"Saved {len(found.names)} app names, {len(found.certificates)} certificates "
+        f"and {len(found.files)} file fingerprints."
+    )
 
 
 if __name__ == "__main__":

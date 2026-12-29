@@ -28,8 +28,9 @@ of them, and why adding one does not disturb the others.
 | Wi-Fi with QR | Phone, your router, adb on the computer | Yes, your own Wi-Fi only |
 
 With USB and Wi-Fi the conversation is the same. The computer runs `adb`. The phone runs a
-matching service named `adbd`, which only listens while debugging is on. droidcheck asks four
-questions, such as `dumpsys package`, and adb brings back the answers as text.
+matching service named `adbd`, which only listens while debugging is on. droidcheck asks
+questions, such as `dumpsys package`, and adb brings back the answers. For each app you
+installed, it also reads the small part of the file that holds the maker's certificate.
 
 The QR code carries no phone data. It only holds a random name and password for pairing:
 
@@ -67,6 +68,7 @@ phone ──> evidence.py ──> parsers/ ──> modules/ ──> report.py
 | `guide.py` | The menu for beginners |
 | `pair.py` | Connects to a phone over Wi-Fi with a QR code |
 | `collect.py` | Copies evidence from a phone with adb |
+| `apk.py` | Reads which maker signed an app file |
 | `evidence.py` | Opens a collected folder or a bug report, so later steps see the same thing |
 | `parsers/` | Turns Android's text into Python objects, without judging them |
 | `iocs.py` | Loads indicators from STIX 2 files |
@@ -93,6 +95,10 @@ hide lines of your report, so `report.py` removes them.
 **There are no extra packages.** Everything uses Python's standard library, so it runs on Kali
 as it is.
 
+**Names are easy to change, certificates are not.** Every Android app is signed by its maker,
+and an update must carry the same signature. Spyware that changes its name usually keeps its
+certificate, so `known-spyware` compares both, plus the exact file.
+
 ## A good order to read the code
 
 1. `modules/known_spyware.py`, the simplest check
@@ -106,8 +112,6 @@ changes. Then run the tests and see which one notices.
 ## What to build next
 
 1. **Phone settings.** Report when Play Protect is off or updates are old.
-2. **App files.** Compare each app's file fingerprint and signing certificate with the list.
-   This catches spyware that changed its name, which the name check cannot.
-3. **Hidden apps.** Find apps that have no icon, a common stalkerware trick.
-4. **Timeline.** List installs by date, to answer "what appeared that week?"
-5. **iPhone backups.** Read the backup's databases. This is the largest step.
+2. **Hidden apps.** Find apps that have no icon, a common stalkerware trick.
+3. **Timeline.** List installs by date, to answer "what appeared that week?"
+4. **iPhone backups.** Read the backup's databases. This is the largest step.

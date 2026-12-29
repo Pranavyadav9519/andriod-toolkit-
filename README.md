@@ -37,7 +37,8 @@ A bug report holds a lot of private data. Do not post it online, and delete it w
 
 ### Option B: USB cable
 
-This copies far less data than a bug report: the app list and three access lists.
+This checks more than a bug report does, and copies less: the app list, three access lists,
+and a fingerprint and maker's certificate for each app you installed. The apps stay on the phone.
 
 ```bash
 sudo apt install adb
@@ -74,7 +75,7 @@ numbers the phone shows. Use a home network you trust, not public Wi-Fi.
 
 | Check | Question it answers |
 | --- | --- |
-| `known-spyware` | Is an installed app on the public Echap list of stalkerware names? |
+| `known-spyware` | Is an app's name, maker's certificate or exact file on the public Echap list? |
 | `risky-access` | Does an app hold the mix of access that spyware needs? |
 
 How `risky-access` rates an app:
@@ -95,9 +96,10 @@ location. Only permissions that were actually granted count.
 - **A finding is a lead, not proof.** A password manager uses accessibility, and a smartwatch
   app reads notifications. Ask whether you know the app and turned that access on yourself.
 - **No findings does not mean the phone is clean.** Advanced spyware such as Pegasus does not
-  show up as an app. Spyware can also change its name, or fake which store installed it.
-- Apps that came with the phone are compared with the list of names, but their access is not
-  rated.
+  show up as an app. New spyware may not be on the list yet, and
+  a phone that spyware fully controls can lie to any tool.
+- Apps that came with the phone are only compared by name. Their files and access are not
+  checked.
 - Read the **NOT CHECKED** part. It lists what the scan could not see.
 
 If you think someone is spying on you, do not remove the app yet. Removal can alert them and

@@ -19,6 +19,7 @@ FILES = {
     "accessibility": "accessibility.txt",
     "device_policy": "device_policy.txt",
     "notification_listeners": "notification_listeners.txt",
+    "app_files": "app_files.json",  # not in bug reports
 }
 
 # Name of the evidence -> service name inside a bug report.

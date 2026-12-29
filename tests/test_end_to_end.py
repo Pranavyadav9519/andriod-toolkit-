@@ -1,6 +1,7 @@
 """Run the real commands. A small stand-in script plays the part of adb."""
 
 import contextlib
+import hashlib
 import io
 import json
 import os
@@ -11,9 +12,10 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
+from droidcheck import iocs
 from droidcheck.cli import main
 
-from . import samples
+from . import apps, samples
 
 FAKE_ADB = """#!{python}
 import os, sys
@@ -27,6 +29,8 @@ if args == ["devices"]:
         if line: print(line.replace("=", "\\t"))
     sys.exit()
 command = " ".join(args[3:])
+if args[2] == "exec-out":  # commands on the phone's files: run them on ours
+    os.execvp("sh", ["sh", "-c", command])
 if command == os.environ.get("FAKE_FAIL"):
     sys.exit("error: closed")
 answers = Path({answers!r})
@@ -47,7 +51,7 @@ class EndToEnd(unittest.TestCase):
             "getprop ro.product.model": "Test Phone",
             "getprop ro.build.version.release": "16",
             "getprop ro.build.version.security_patch": "2026-12-01",
-            "dumpsys package": samples.PACKAGES,
+            "dumpsys package": self.packages(),
             "dumpsys accessibility": samples.ACCESSIBILITY,
             "dumpsys device_policy": samples.DEVICE_POLICY,
             "settings get secure enabled_notification_listeners": samples.LISTENER_SETTING,
@@ -62,6 +66,20 @@ class EndToEnd(unittest.TestCase):
         patch = mock.patch.dict(os.environ, changes)
         patch.start()
         self.addCleanup(patch.stop)
+
+    def packages(self):
+        """Give the sample phone real app files to read."""
+        text = samples.PACKAGES
+        for name, style in (("com.example.notes", "new"), ("com.example.syncservice", "old")):
+            maker = apps.certificate(name)
+            folder = self.dir / "data" / f"{name}-1=="
+            folder.mkdir(parents=True)
+            (folder / "base.apk").write_bytes(apps.app_v2(maker) if style == "new" else apps.app_v1(maker))
+            path = folder if style == "new" else folder / "base.apk"
+            head = f"  Package [{name}] (aaa"
+            at = text.index("\n", text.index(head)) + 1
+            text = text[:at] + f"    codePath={path}\n" + text[at:]
+        return text
 
     def run_cli(self, *args, answer="yes"):
         out, err = io.StringIO(), io.StringIO()
@@ -93,7 +111,6 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(found[("com.example.syncservice", "risky-access")], "HIGH")
         self.assertEqual(found[("com.example.halfhidden", "risky-access")], "HIGH")
         self.assertEqual(found[("com.example.notes", "risky-access")], "MEDIUM")
-        self.assertEqual(data["not_checked"], [])
         self.assertEqual(data["device"]["model"], "Test Phone")
 
     def test_collect_then_scan(self):
@@ -101,7 +118,29 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual(folder.stat().st_mode & 0o777, 0o700)
         data, text = self.scan_json(folder)
         self.check_expected_findings(data)
+        # The two sample apps without a file on the phone are the only gap.
+        self.assertEqual(len(data["not_checked"]), 1)
+        self.assertIn("2 app(s)", data["not_checked"][0])
         self.assertLess(text.index("[CRITICAL]"), text.index("[HIGH]"))
+
+    def test_app_fingerprints_match_the_files(self):
+        saved = json.loads((self.collect() / "app_files.json").read_text())
+        for name in ("com.example.notes", "com.example.syncservice"):
+            file = self.dir / "data" / f"{name}-1==" / "base.apk"
+            self.assertEqual(saved[name]["sha256"], hashlib.sha256(file.read_bytes()).hexdigest())
+            maker = hashlib.sha1(apps.certificate(name)).hexdigest()
+            self.assertEqual(saved[name]["certificates"], [maker])
+        self.assertNotIn("com.android.phone", saved)
+
+    def test_renamed_spyware_is_found_on_the_phone(self):
+        maker = hashlib.sha1(apps.certificate("com.example.notes")).hexdigest()
+        extra = self.dir / "extra.stix2"
+        extra.write_text(json.dumps({"objects": [
+            {"type": "indicator", "id": "1", "pattern": f"[app:cert.sha1='{maker.upper()}']"}
+        ]}))
+        folder = self.collect()
+        text = self.run_cli("scan", folder, "--iocs", extra)[1]
+        self.assertIn("signed with the same certificate", text)
 
     def test_bug_report(self):
         file = self.dir / "bugreport.zip"
@@ -138,7 +177,7 @@ class EndToEnd(unittest.TestCase):
             folder = self.collect()
         data, text = self.scan_json(folder)
         self.assertIn("NOT CHECKED", text)
-        self.assertEqual(len(data["not_checked"]), 1)
+        self.assertTrue(any("device admin" in gap for gap in data["not_checked"]))
 
     def test_failed_app_list_leaves_nothing_behind(self):
         with mock.patch.dict(os.environ, FAKE_FAIL="dumpsys package"):

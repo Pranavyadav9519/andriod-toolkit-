@@ -75,13 +75,13 @@ def run_collect(args):
 
 
 def run_scan(args):
-    indicators, _ = iocs.load_indicators(iocs.BUNDLED)
+    indicators = iocs.load_indicators(iocs.BUNDLED)
     unused = []
     for path in args.iocs:
-        extra, skipped = iocs.load_indicators(path)
-        indicators |= extra
-        if skipped:
-            unused.append(f"{skipped} indicators in {path}: not app names, so not supported yet.")
+        extra = iocs.load_indicators(path)
+        indicators.add(extra)
+        if extra.unused:
+            unused.append(f"{extra.unused} indicators in {path}: of a kind not supported yet.")
 
     data = evidence.load(args.evidence)
     result = scan(data, indicators)

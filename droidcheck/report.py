@@ -11,7 +11,7 @@ SAFETY_NOTE = (
     "evidence. Use a different, safe device to get help first: https://stopstalkerware.org"
 )
 LIMITS_NOTE = (
-    "This scan cannot prove that a phone is clean. It only knows the published names in "
+    "This scan cannot prove that a phone is clean. It only knows the published clues in "
     "its list and the warning signs described in the README."
 )
 
@@ -33,7 +33,11 @@ def as_text(result, evidence):
             "Phone: " + ", ".join(f"{clean(k)} {clean(v)}" for k, v in evidence.device.items())
         )
     lines.append(f"Apps read: {len(result.phone.apps)}")
-    lines.append(f"Known spyware names in the list: {len(result.phone.indicators)}")
+    known = result.phone.indicators
+    lines.append(
+        f"Spyware list: {len(known.names)} names, {len(known.certificates)} certificates, "
+        f"{len(known.files)} file fingerprints"
+    )
     lines.append("")
 
     if result.findings:
@@ -67,7 +71,11 @@ def as_json(result, evidence):
             "evidence": evidence.source,
             "device": evidence.device,
             "apps_read": len(result.phone.apps),
-            "indicators": len(result.phone.indicators),
+            "indicators": {
+                "names": len(result.phone.indicators.names),
+                "certificates": len(result.phone.indicators.certificates),
+                "files": len(result.phone.indicators.files),
+            },
             "findings": [asdict(f) | {"severity": f.severity.name} for f in result.findings],
             "not_checked": result.not_checked,
             "warnings": evidence.warnings,
