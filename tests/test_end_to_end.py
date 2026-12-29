@@ -51,9 +51,10 @@ class EndToEnd(unittest.TestCase):
             "getprop ro.product.model": "Test Phone",
             "getprop ro.build.version.release": "16",
             "getprop ro.build.version.security_patch": "2026-12-01",
-            "dumpsys package": self.packages(),
-            "dumpsys accessibility": samples.ACCESSIBILITY,
-            "dumpsys device_policy": samples.DEVICE_POLICY,
+            "dumpsys -t 120 package": self.packages(),
+            "pm list packages": "package:com.example.notes\npackage:com.mxspy",
+            "dumpsys -t 30 accessibility": samples.ACCESSIBILITY,
+            "dumpsys -t 30 device_policy": samples.DEVICE_POLICY,
             "settings get secure enabled_notification_listeners": samples.LISTENER_SETTING,
         }.items():
             (answers / command.replace(" ", "_")).write_text(text)
@@ -173,14 +174,20 @@ class EndToEnd(unittest.TestCase):
         self.assertEqual((folder / "packages.txt").read_bytes(), before)
 
     def test_partial_collection(self):
-        with mock.patch.dict(os.environ, FAKE_FAIL="dumpsys device_policy"):
+        with mock.patch.dict(os.environ, FAKE_FAIL="dumpsys -t 30 device_policy"):
             folder = self.collect()
         data, text = self.scan_json(folder)
         self.assertIn("NOT CHECKED", text)
         self.assertTrue(any("device admin" in gap for gap in data["not_checked"]))
 
+    def test_apps_missing_from_the_list_are_reported(self):
+        folder = self.collect()
+        (folder / "package_names.txt").write_text("package:com.example.notes\npackage:x.lost\n")
+        data, _ = self.scan_json(folder)
+        self.assertIn("1 installed app(s) are not in the app list", data["not_checked"][0])
+
     def test_failed_app_list_leaves_nothing_behind(self):
-        with mock.patch.dict(os.environ, FAKE_FAIL="dumpsys package"):
+        with mock.patch.dict(os.environ, FAKE_FAIL="dumpsys -t 120 package"):
             self.assertEqual(self.run_cli("collect", self.dir / "phone")[0], 2)
         self.assertFalse((self.dir / "phone").exists())
 

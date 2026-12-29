@@ -1,4 +1,4 @@
-"""Read the output of `adb shell dumpsys package`: one block of text per installed app."""
+"""Parser for `dumpsys package`."""
 
 import re
 from dataclasses import dataclass, field
@@ -19,20 +19,19 @@ class App:
     installed: bool = True
     granted: set[str] = field(default_factory=set)
     shared_user: str | None = None
-    code_path: str | None = None  # where the app's files are on the phone
+    code_path: str | None = None
 
 
 def parse_packages(text):
-    """Return {package name: App}."""
     apps = {}
-    shared_grants = {}  # shared user name -> granted permissions
+    shared_grants = {}
     section = None
     app = None
-    grants = None  # the set that "granted=true" lines currently go into
+    grants = None  # where granted=true lines go
     seen_user = False
 
     for line in text.splitlines():
-        # A line with no indent starts a new section and ends the previous one.
+        # no indent = new section
         if line and not line[0].isspace():
             section, app, grants = line.strip(), None, None
             continue
@@ -57,17 +56,30 @@ def parse_packages(text):
             continue
         elif match := USER.match(line):
             here = match.group(1) == "true"
-            # Phones can have several users. Installed for any of them counts.
+            # installed for any user counts
             app.installed = here or (seen_user and app.installed)
             seen_user = True
         elif match := PROPERTY.match(line):
             _set_property(app, *match.groups())
 
-    # Apps that share a user ID also share permissions, and Android prints those
-    # once under the shared user instead of under each app.
+    # apps with a shared uid have their permissions listed under the shared user
     for app in apps.values():
         app.granted |= shared_grants.get(app.shared_user, set())
     return apps
+
+
+def is_cut_off(text):
+    """True if Android stopped before the app list was finished."""
+    _, found, rest = text.partition("\nShared users:\n")
+    if not found:
+        return True
+    end = re.search(r"^\S.*", rest, re.MULTILINE)
+    return bool(end) and "DUMP TIMEOUT" in end.group()
+
+
+def parse_names(text):
+    """Output of `pm list packages`."""
+    return set(re.findall(r"^package:([\w.]+)\s*$", text, re.MULTILINE))
 
 
 def _set_property(app, key, value):

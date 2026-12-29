@@ -1,20 +1,17 @@
-"""Find which apps hold Android's three most powerful "special access" switches.
+"""Parsers for accessibility, device admin and notification access.
 
-Each function returns a set of package names, or None when the text does not have
-the expected layout. None means "could not check", which is not the same as "none".
+They return None if the format is unknown, so it is not mistaken for "none found".
 """
 
 import re
 
-# A component is written package/class, for example com.example.app/.MyService
+# com.example.app/.MyService
 COMPONENT = re.compile(r"([A-Za-z][\w]*(?:\.\w+)+)/[\w.$]+")
 
 
 def parse_accessibility(text):
-    """Apps that can read the screen and press buttons. From `dumpsys accessibility`."""
     found = None
-    # The list can sit on one line or spread over several, so read up to the next
-    # "... services:" heading instead of relying on line breaks.
+    # one line or many, depending on the Android version
     pattern = re.compile(
         r"^\s*enabled services\s*:\s*\{(.*?)(?=^\s*\w+ services\s*:|^\s*\}\s*$|^\S|\Z)",
         re.IGNORECASE | re.MULTILINE | re.DOTALL,
@@ -25,7 +22,6 @@ def parse_accessibility(text):
 
 
 def parse_device_admins(text):
-    """Apps that can lock the phone or resist removal. From `dumpsys device_policy`."""
     found = None
     heading_indent = None
     admin_indent = None
@@ -50,10 +46,7 @@ def parse_device_admins(text):
 
 
 def parse_notification_listeners(text):
-    """Apps that can read every notification, including message previews.
-
-    Accepts the setting saved by `collect`, or the notification section of a bug report.
-    """
+    """Takes the secure setting, or the notification section of a bug report."""
     if "enabled for current profiles:" not in text:
         value = text.strip()
         if value in ("", "null"):

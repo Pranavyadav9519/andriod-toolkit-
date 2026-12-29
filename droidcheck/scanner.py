@@ -1,12 +1,10 @@
-"""Run every check against one phone's evidence."""
-
 from dataclasses import dataclass
 
 from .evidence import EvidenceError
 from .iocs import Indicators
 from .modules import CHECKS
 from .parsers.app_files import AppFile, parse_app_files
-from .parsers.packages import App, parse_packages
+from .parsers.packages import App, is_cut_off, parse_names, parse_packages
 from .parsers.special_access import (
     parse_accessibility,
     parse_device_admins,
@@ -16,7 +14,7 @@ from .parsers.special_access import (
 
 @dataclass
 class Phone:
-    """Everything the checks may look at. None means the evidence was missing."""
+    """None means that evidence was missing."""
 
     apps: dict[str, App]
     accessibility: set[str] | None
@@ -36,7 +34,7 @@ class ScanResult:
 def build_phone(evidence, indicators):
     apps = parse_packages(evidence.get("packages") or "")
     if not apps:
-        # Never let unreadable evidence look like a clean phone.
+        # don't report a phone as clean if nothing was read
         raise EvidenceError("No apps could be read from the evidence, so nothing was checked.")
 
     def parse(name, parser):
@@ -53,9 +51,26 @@ def build_phone(evidence, indicators):
     )
 
 
+def missing_data(evidence, phone):
+    """Android cuts its answer short when the phone is slow. Don't let that pass silently."""
+    gaps = []
+    missing = parse_names(evidence.get("package_names") or "") - phone.apps.keys()
+    if missing:
+        gaps.append(f"{len(missing)} installed app(s) are not in the app list, so they were skipped.")
+    if is_cut_off(evidence.get("packages")):
+        gaps.append(
+            "The app list looks cut off, so apps or permissions may be missing. "
+            "Restart the phone, wait a few minutes and collect again."
+        )
+    for name in ("accessibility", "device_policy", "notification_listeners"):
+        if "DUMP TIMEOUT" in (evidence.get(name) or ""):
+            gaps.append(f"The {name} data is cut off. Collect again.")
+    return gaps
+
+
 def scan(evidence, indicators):
     phone = build_phone(evidence, indicators)
-    findings, not_checked = [], []
+    findings, not_checked = [], missing_data(evidence, phone)
     for name, check in CHECKS.items():
         result = check(phone)
         for finding in result.findings:

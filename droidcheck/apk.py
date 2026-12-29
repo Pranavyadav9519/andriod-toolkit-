@@ -1,12 +1,7 @@
-"""Read who signed an app file (.apk).
+"""Get the signing certificate out of an apk.
 
-Every Android app is signed by its maker. Spyware can change its name for free, but a new
-signing certificate breaks its updates, so makers tend to keep the old one. That makes the
-certificate a better clue than the name.
-
-An .apk is a zip file. Newer signatures (v2, v3) sit in a block just before the zip's table
-of contents. The oldest kind (v1) is a file inside META-INF. Only small parts of the file
-are read, so this also works on a file that is still on the phone.
+v2/v3 signatures are in a block right before the zip central directory, v1 is
+in META-INF. Only small parts of the file are read, so it works over adb too.
 """
 
 import hashlib
@@ -19,15 +14,11 @@ MAX_BLOCK = 32 * 1024 * 1024
 
 
 class ApkError(Exception):
-    """The file is not a signed app that can be read."""
+    pass
 
 
 def certificate_sha1s(file):
-    """Return the SHA-1 fingerprint of each signer's certificate, in lower case.
-
-    This reads which certificate the file carries. It does not verify the signature,
-    because Android already did that when the app was installed.
-    """
+    """SHA-1 of each signer certificate. Does not verify the signature, Android did that on install."""
     try:
         with zipfile.ZipFile(file) as archive:
             certificates = _from_block(file, archive.start_dir) or _from_meta_inf(archive)
@@ -68,7 +59,7 @@ def _from_block(file, directory_start):
 
 
 def _items(data, limit=None):
-    """Split a run of values that each start with their own length."""
+    """Split length-prefixed values."""
     items, position = [], 0
     while position < len(data) and (limit is None or len(items) < limit):
         length = struct.unpack_from("<I", data, position)[0]
@@ -92,7 +83,7 @@ def _from_meta_inf(archive):
 
 
 def _from_pkcs7(data):
-    """PKCS#7 is a set of nested boxes: ContentInfo > [0] > SignedData > [0] certificates."""
+    """ContentInfo > [0] > SignedData > [0] certificates"""
     content_info = _der(data)[0][1]
     signed_data = _der(_der(content_info)[1][1])[0][1]
     for tag, content, _ in _der(signed_data):
@@ -102,7 +93,7 @@ def _from_pkcs7(data):
 
 
 def _der(data):
-    """Split DER data into (tag, content, tag + length + content)."""
+    """Split DER into (tag, content, raw)."""
     boxes, position = [], 0
     while position < len(data):
         start = position

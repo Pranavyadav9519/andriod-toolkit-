@@ -1,9 +1,4 @@
-"""Copy evidence from a connected phone with adb.
-
-Every command only reads. Nothing is installed or changed on the phone, and no
-messages, photos, contacts or notifications are copied. Android itself asks the
-person holding the unlocked phone to allow the connection.
-"""
+"""Copy evidence from a phone with adb. Read only, no messages or photos."""
 
 import io
 import json
@@ -19,9 +14,11 @@ from .evidence import FILES, MANIFEST, sha256
 from .parsers.packages import parse_packages
 
 COMMANDS = {
-    "packages": ["dumpsys", "package"],
-    "accessibility": ["dumpsys", "accessibility"],
-    "device_policy": ["dumpsys", "device_policy"],
+    # default limit is 10 seconds, too short for slow phones
+    "packages": ["dumpsys", "-t", "120", "package"],
+    "package_names": ["pm", "list", "packages"],
+    "accessibility": ["dumpsys", "-t", "30", "accessibility"],
+    "device_policy": ["dumpsys", "-t", "30", "device_policy"],
     "notification_listeners": ["settings", "get", "secure", "enabled_notification_listeners"],
 }
 PROPERTIES = {
@@ -29,16 +26,15 @@ PROPERTIES = {
     "android": "ro.build.version.release",
     "security_patch": "ro.build.version.security_patch",
 }
-TIMEOUT = 120  # seconds
+TIMEOUT = 180  # seconds
 APP_PATH = re.compile(r"/[\w~=./+-]+")
 
 
 class CollectError(Exception):
-    """Collection cannot go on. The message is shown to the user."""
+    pass
 
 
 def run_tool(program, arguments, stdin="", package=None):
-    """Run a program and return its output. Never goes through a shell."""
     try:
         done = subprocess.run(
             [program, *arguments], input=stdin.encode(), capture_output=True, timeout=TIMEOUT
@@ -73,7 +69,6 @@ def owner_agrees():
 
 
 def find_phone(serial=None):
-    """Return the serial of the one phone to use."""
     lines = run_adb(["devices"]).decode("utf-8", errors="replace").splitlines()[1:]
     phones = dict(line.split("\t", 1) for line in lines if "\t" in line)
     if serial is None:
@@ -94,14 +89,14 @@ def find_phone(serial=None):
 
 
 class PhoneFile(io.RawIOBase):
-    """A file that stays on the phone. Only the parts that are asked for are copied."""
+    """File on the phone, read in pieces instead of pulling all of it."""
 
     def __init__(self, serial, path):
         self.serial, self.path, self.position = serial, shlex.quote(path), 0
         self.size = int(self.run(f"stat -c %s {self.path}"))
 
     def run(self, command):
-        # exec-out returns the bytes untouched, where shell can alter line endings.
+        # exec-out because shell can change line endings
         return run_adb(["-s", self.serial, "exec-out", command])
 
     def readable(self):
@@ -133,7 +128,7 @@ class PhoneFile(io.RawIOBase):
 
 
 def app_fingerprints(serial, packages_text):
-    """Fingerprint the file of every app that did not come with the phone."""
+    """Hash and certificate of every app that was not preinstalled."""
     apps = [
         app
         for app in parse_packages(packages_text).values()
@@ -164,7 +159,7 @@ def app_fingerprints(serial, packages_text):
 
 
 def collect(output, serial=None):
-    """Save the evidence into a new folder. Return a list of problems."""
+    """Save evidence to a new folder, return a list of problems."""
     output = Path(output)
     if output.exists():
         raise CollectError(f"{output} already exists. Choose a new folder name.")
@@ -178,7 +173,7 @@ def collect(output, serial=None):
         name: shell(["getprop", prop]).decode("utf-8", errors="replace").strip()
         for name, prop in PROPERTIES.items()
     }
-    output.mkdir(parents=True, mode=0o700)  # only your own user can open it
+    output.mkdir(parents=True, mode=0o700)
     problems, hashes = [], {}
 
     def save(name, data):
@@ -190,7 +185,7 @@ def collect(output, serial=None):
             try:
                 data = shell(command)
             except CollectError as error:
-                # The app list is essential. A scan can go on without the others.
+                # can still scan without the others
                 if name == "packages":
                     raise
                 problems.append(f"{name}: {error}")
@@ -199,7 +194,7 @@ def collect(output, serial=None):
         packages_text = (output / FILES["packages"]).read_text("utf-8", errors="replace")
         save("app_files", app_fingerprints(serial, packages_text))
     except BaseException:
-        shutil.rmtree(output)  # we created it above, so this is only our partial copy
+        shutil.rmtree(output)  # half finished
         raise
 
     manifest = {"collected_at": started, "device": device, "sha256": hashes, "problems": problems}

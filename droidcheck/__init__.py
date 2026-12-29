@@ -1,3 +1,3 @@
-"""droidcheck: look for spyware and stalkerware traces on an Android phone you own."""
+"""Spyware checker for Android phones."""
 
 __version__ = "0.4.0"

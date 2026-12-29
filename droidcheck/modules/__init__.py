@@ -1,5 +1,4 @@
-"""Checks. To add one, write a function that takes a Phone and returns a CheckResult,
-then add it to CHECKS below. Nothing else has to change."""
+"""To add a check: write a function that takes a Phone, returns a CheckResult, and list it here."""
 
 from .known_spyware import check_known_spyware
 from .risky_access import check_risky_access

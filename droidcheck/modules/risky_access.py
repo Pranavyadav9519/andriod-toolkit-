@@ -1,8 +1,6 @@
-"""Check 2: does any app hold the mix of access that spyware needs?
+"""Rate apps by where they came from and what they can access.
 
-A list of known names misses new or renamed spyware. This check looks at behaviour
-instead: where an app came from, and what it is allowed to do. It gives leads, not
-proof, because honest apps can hold the same access.
+Catches things that are not on any list, but normal apps can show up here too.
 """
 
 from ..findings import CheckResult, Finding, Severity
@@ -21,7 +19,6 @@ PRIVATE_DATA = {
     },
 }
 
-# Installers that are real app stores. Anything else, or nothing, is "outside a store".
 APP_STORES = {
     "com.android.vending",  # Google Play
     "com.sec.android.app.samsungapps",  # Samsung Galaxy Store
@@ -38,12 +35,10 @@ MANY_FOR_STORE = 5
 
 
 def private_data(app):
-    """The kinds of private data this app has been allowed to use."""
     return [name for name, permissions in PRIVATE_DATA.items() if permissions & app.granted]
 
 
 def rate(from_store, kinds, accessibility, admin, notifications):
-    """Turn the facts about one app into a severity, or None for nothing to report."""
     if not from_store:
         if accessibility or kinds >= MANY_FOR_SIDELOADED:
             return Severity.HIGH
@@ -72,7 +67,7 @@ def check_risky_access(phone):
     listeners = phone.notification_listeners or set()
 
     for app in phone.apps.values():
-        # Apps that came with the phone hold wide access by design.
+        # preinstalled apps have wide access anyway
         if app.system or not app.installed:
             continue
         kinds = private_data(app)
@@ -113,7 +108,6 @@ def check_risky_access(phone):
             )
         )
 
-    # Special access held by something that is not in the app list deserves a look.
     for name in sorted((accessibility | admins | listeners) - phone.apps.keys()):
         result.findings.append(
             Finding(

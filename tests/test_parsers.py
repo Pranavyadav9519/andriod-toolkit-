@@ -1,6 +1,6 @@
 import unittest
 
-from droidcheck.parsers.packages import parse_packages
+from droidcheck.parsers.packages import is_cut_off, parse_names, parse_packages
 from droidcheck.parsers.special_access import (
     parse_accessibility,
     parse_device_admins,
@@ -39,6 +39,17 @@ class Packages(unittest.TestCase):
     def test_removed_app(self):
         text = "Packages:\n  Package [a.b] (1):\n    User 0: installed=false\n"
         self.assertFalse(parse_packages(text)["a.b"].installed)
+
+    def test_cut_off_list_is_noticed(self):
+        text = samples.PACKAGES
+        timeout = "\n*** SERVICE 'package' DUMP TIMEOUT (10000ms) EXPIRED ***\n"
+        self.assertFalse(is_cut_off(text))
+        self.assertFalse(is_cut_off(text + "\nPackage Changes:\n  Sequence" + timeout))
+        self.assertTrue(is_cut_off(text + timeout))
+        self.assertTrue(is_cut_off(text[: text.index("Shared users:")] + timeout))
+
+    def test_names(self):
+        self.assertEqual(parse_names("package:a.b\r\npackage:c.d_e\n"), {"a.b", "c.d_e"})
 
     def test_junk_gives_no_apps(self):
         self.assertEqual(parse_packages("error: closed\n"), {})

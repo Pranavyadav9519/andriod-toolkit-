@@ -1,23 +1,16 @@
 # How it works
 
-## The idea behind MVT
+## MVT
 
-MVT does not watch a phone. It examines a copy of the phone's data afterwards, the way a
-detective examines a room. The work happens in four steps:
+MVT doesn't watch a phone live. It works on a copy of the phone's data:
 
-1. **Collect.** Someone makes a copy: an iPhone backup, an Android bug report, or a
-   collection made with AndroidQF, a separate tool.
-2. **Parse.** One small module per kind of data, which MVT calls an artifact, turns raw text
-   or databases into tidy records. There is a module for text messages, one for installed
-   apps, one for browser history, and so on.
-3. **Compare.** The records are compared with **indicators of compromise** (IOCs). These are
-   published clues such as a spyware app's name, a web address it contacts, or a file's
-   fingerprint. They are shared in a common format named STIX 2.
-4. **Report.** Matches become alerts, from informational up to critical. Records are also
-   saved as JSON, and events are merged into a timeline.
+1. Collect: an iPhone backup, an Android bug report or an AndroidQF dump.
+2. Parse: one module per data type (SMS, apps, browser history...) turns it into records.
+3. Compare: records are checked against indicators of compromise (IOCs), such as known package
+   names, domains and file hashes, shared as STIX 2 files.
+4. Report: matches become alerts, and everything is saved as JSON.
 
-The key design choice is that every module has the same shape. That is why MVT can hold many
-of them, and why adding one does not disturb the others.
+droidcheck does the same steps for Android apps only.
 
 ## How the data travels
 
@@ -50,8 +43,8 @@ network, open Wireshark on Kali, choose your network card, and pair. The filter 
 the announcements. The filter `ip.addr == ` followed by your phone's address shows the rest.
 You can read the announcements, but the app list is encrypted.
 
-There is no companion app, because Android has this pairing built in. An ordinary app also
-could not collect as much: `dumpsys` output is closed to normal apps.
+No app is needed on the phone. Android has this pairing built in, and normal apps can't read
+`dumpsys` anyway.
 
 ## How droidcheck is built
 
@@ -70,46 +63,35 @@ phone ──> evidence.py ──> parsers/ ──> modules/ ──> report.py
 | `collect.py` | Copies evidence from a phone with adb |
 | `apk.py` | Reads which maker signed an app file |
 | `evidence.py` | Opens a collected folder or a bug report, so later steps see the same thing |
-| `parsers/` | Turns Android's text into Python objects, without judging them |
+| `parsers/` | Turns Android's text into Python objects |
 | `iocs.py` | Loads indicators from STIX 2 files |
 | `modules/` | The checks. Each takes a `Phone` and returns findings |
 | `scanner.py` | Runs every check and sorts the findings |
 | `report.py` | Writes the result |
 
-## Why it is built this way
+## Design notes
 
-**Collecting and checking are separate.** You can check the same evidence again next month
-with a newer list, without the phone. `collect` also stores a SHA-256 fingerprint of each
-file, so a scan notices if the evidence was changed later.
+- Collecting and scanning are separate, so old evidence can be scanned again with a newer list.
+  `collect` saves SHA-256 hashes, and `scan` warns if a file changed since.
+- Parsers don't rate anything and checks don't parse anything. If Android changes its output, only
+  a parser needs fixing.
+- A parser returns `None` when it doesn't know the format, and the report lists it under NOT
+  CHECKED. Otherwise a broken parser would look like a clean phone.
+- An app update has to be signed with the same certificate as the old version. That's why the
+  certificate is a better clue than the package name.
+- Text from the phone isn't trusted. Control characters are removed before printing.
 
-**Parsers and checks are separate.** If Android changes its text layout, you fix a parser. If
-you disagree with a rating, you change a check. You never have to do both.
-
-**"Not checked" is different from "nothing found".** When a parser does not recognise the text
-it returns `None`, and the report says so. A security tool that fails silently is worse than
-no tool, because it gives false comfort.
-
-**Text from the phone is not trusted.** An app could put terminal control codes in its data to
-hide lines of your report, so `report.py` removes them.
-
-**There are no extra packages.** Everything uses Python's standard library, so it runs on Kali
-as it is.
-
-**Names are easy to change, certificates are not.** Every Android app is signed by its maker,
-and an update must carry the same signature. Spyware that changes its name usually keeps its
-certificate, so `known-spyware` compares both, plus the exact file.
-
-## A good order to read the code
+## Reading the code
 
 1. `modules/known_spyware.py`, the simplest check
 2. `parsers/packages.py`, next to `examples/demo-phone/packages.txt`
 3. `modules/risky_access.py`, mainly the `rate` function
 4. `scanner.py`, which ties it together
 
-First exercise: change `MANY_FOR_STORE` from 5 to 1, run the demo again, and see what
+Try this: change `MANY_FOR_STORE` from 5 to 1, run the demo again, and see what
 changes. Then run the tests and see which one notices.
 
-## What to build next
+## To do
 
 1. **Phone settings.** Report when Play Protect is off or updates are old.
 2. **Hidden apps.** Find apps that have no icon, a common stalkerware trick.

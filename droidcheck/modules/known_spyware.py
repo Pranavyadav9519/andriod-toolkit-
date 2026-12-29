@@ -1,8 +1,4 @@
-"""Check 1: is any app on the published stalkerware list?
-
-Each app is compared in three ways: its name, the certificate of its maker, and its exact
-file. The last two still work when spyware changes its name.
-"""
+"""Look for apps on the stalkerware list, by name, certificate and file hash."""
 
 from ..findings import CheckResult, Finding, Severity
 

@@ -1,14 +1,9 @@
-"""Connect to a phone over Wi-Fi, using Android's own Wireless debugging pairing.
+"""Connect over Wi-Fi with Android's wireless debugging.
 
-The person holding the unlocked phone starts it: they open the pairing screen and scan
-the QR code (or read out a six digit code). Nothing connects unless they do that.
-
-What happens on the network, for the QR way:
-1. We make up a random name and password and show them as a QR code.
-2. The phone scans it, then announces that name on the local network, together with the
-   address and port to pair at. This kind of announcement is called mDNS.
-3. adb connects there and both sides prove that they know the password.
-4. The phone also announces a second port for normal use, and adb connects to that.
+1. show a QR code with a random name and password
+2. the phone scans it and announces that name over mDNS, with an ip and port
+3. adb pairs there using the password
+4. the phone announces a second port, adb connects to that
 """
 
 import re
@@ -23,19 +18,19 @@ from .collect import CollectError, run_adb, run_tool
 
 PAIRING = "_adb-tls-pairing._tcp"
 CONNECT = "_adb-tls-connect._tcp"
-WAIT = 120  # seconds to scan the code
+WAIT = 120  # seconds
 WAIT_CONNECT = 20
 PAUSE = 1
 
 LETTERS = string.ascii_letters + string.digits
-# Program -> the Kali package that provides it.
+# program: apt package
 QR_TOOLS = {"adb": "adb", "qrencode": "qrencode", "avahi-browse": "avahi-daemon avahi-utils"}
 CODE_WAY = "No QR code needed for this way: python3 -m droidcheck pair --code"
 ADDRESS = re.compile(r"(\d{1,3}(?:\.\d{1,3}){3}):(\d{1,5})")
 
 
 def qr_problems():
-    """Everything that would stop the QR way, with the fix for each. Empty when ready."""
+    """What would stop the QR code from working, and how to fix it."""
     problems = []
     missing = [package for tool, package in QR_TOOLS.items() if not shutil.which(tool)]
     if missing:
@@ -57,10 +52,10 @@ def qr_problems():
 
 
 def own_address():
-    """This computer's address on the network. Only looks up the route, sends nothing."""
+    """Our IP on the network. UDP connect only picks a route, nothing is sent."""
     with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
         try:
-            probe.connect(("192.0.2.1", 9))  # an address reserved for documentation
+            probe.connect(("192.0.2.1", 9))  # TEST-NET, never a real host
             return probe.getsockname()[0]
         except OSError:
             return ""
@@ -71,10 +66,9 @@ def new_secret(length):
 
 
 def show_qr(name, password):
-    # This layout is the one Android's scanner expects. The text goes in through stdin
-    # so that the password does not show up in the list of running programs.
+    # format Android expects, sent over stdin to keep the password out of ps
     text = f"WIFI:T:ADB;S:{name};P:{password};;"
-    # Both styles set black and white themselves, so terminal color themes cannot spoil them.
+    # these set their own colors, so it scans on light themes too
     unicode_ok = (sys.stdout.encoding or "").lower().replace("-", "") == "utf8"
     style = "ANSIUTF8" if unicode_ok else "ANSI"
     qr = run_tool("qrencode", ["-t", style, "-o", "-"], stdin=text)
@@ -82,7 +76,7 @@ def show_qr(name, password):
 
 
 def announced(service):
-    """Return [(name, ip, port)] for what phones on this network announce now."""
+    """mDNS services on the network as (name, ip, port)."""
     output = run_tool(
         "avahi-browse",
         ["--resolve", "--parsable", "--terminate", "--no-db-lookup", service],
@@ -109,13 +103,12 @@ def wait_for(service, matches, seconds):
 
 def pair(address, password):
     output = run_adb(["pair", address], stdin=password + "\n").decode("utf-8", errors="replace")
-    # adb can report success as its exit code even when pairing failed.
+    # adb exits with 0 even if pairing failed
     if "Successfully paired" not in output:
         raise CollectError("The phone refused the pairing. Open the pairing screen and try again.")
 
 
 def connect(address):
-    """Return the name adb uses for the connected phone."""
     output = run_adb(["connect", address]).decode("utf-8", errors="replace").strip()
     if not re.search(r"(^|\n)(already )?connected to ", output):
         raise CollectError(f"Paired, but could not connect: {output}")

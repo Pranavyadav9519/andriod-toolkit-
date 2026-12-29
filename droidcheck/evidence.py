@@ -1,11 +1,4 @@
-"""Evidence: the text files a scan reads.
-
-There are two ways to get evidence off a phone, and both end up here as the same
-four pieces of text, so the rest of the program never needs to know which was used:
-
-* a folder made by `droidcheck collect`
-* an Android bug report .zip, which the phone can create by itself
-"""
+"""Load evidence from a collected folder or a bug report zip."""
 
 import hashlib
 import json
@@ -13,16 +6,16 @@ import re
 import zipfile
 from pathlib import Path
 
-# Name of the evidence -> file name inside a collected folder.
 FILES = {
     "packages": "packages.txt",
+    "package_names": "package_names.txt",
     "accessibility": "accessibility.txt",
     "device_policy": "device_policy.txt",
     "notification_listeners": "notification_listeners.txt",
     "app_files": "app_files.json",  # not in bug reports
 }
 
-# Name of the evidence -> service name inside a bug report.
+# service names in a bug report
 BUGREPORT_SERVICES = {
     "packages": "package",
     "accessibility": "accessibility",
@@ -31,22 +24,21 @@ BUGREPORT_SERVICES = {
 }
 
 MANIFEST = "manifest.json"
-MAX_REPORT_BYTES = 1024 * 1024 * 1024  # refuse zips that unpack to more than 1 GB
+MAX_REPORT_BYTES = 1024 * 1024 * 1024  # 1 GB
 
 
 class EvidenceError(Exception):
-    """The evidence cannot be read at all. The message is shown to the user."""
+    pass
 
 
 class Evidence:
     def __init__(self, source, texts, device=None, warnings=None):
         self.source = str(source)
-        self.texts = texts  # only holds the pieces that were found
+        self.texts = texts
         self.device = device or {}
         self.warnings = warnings or []
 
     def get(self, name):
-        """Return the text, or None when this evidence is missing."""
         return self.texts.get(name)
 
 
@@ -134,7 +126,6 @@ def _load_bugreport(path):
 
 
 def _main_report(archive):
-    """Find the big text file. main_entry.txt holds its name."""
     names = set(archive.namelist())
     if "main_entry.txt" in names:
         name = archive.read("main_entry.txt")[:1000].decode("utf-8", errors="replace").strip()
@@ -151,7 +142,7 @@ def _main_report(archive):
 
 
 def extract_section(report, service):
-    """Cut one service's output out of a full bug report. None when it is absent."""
+    """Output of one service from a bug report, None if missing."""
     start = re.compile(rf"DUMP OF SERVICE (?:(?:CRITICAL|HIGH|NORMAL) )?{re.escape(service)}:")
     lines = None
     for line in report.splitlines():

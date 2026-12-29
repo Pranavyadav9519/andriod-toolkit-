@@ -1,9 +1,4 @@
-"""Load indicators of compromise (IOCs): published clues that point to known spyware.
-
-The files use STIX 2, the standard format that MVT and many research groups share.
-Three kinds are used, from weakest to strongest clue: the app's package name, the
-certificate of whoever signed it, and the exact fingerprint of its file.
-"""
+"""Load indicators of compromise from STIX 2 files."""
 
 import json
 import re
@@ -19,17 +14,17 @@ PATTERN = re.compile(
 
 @dataclass(frozen=True)
 class Indicator:
-    family: str  # the spyware product it belongs to
-    watchware: bool  # openly sold monitoring apps, such as parental controls
+    family: str
+    watchware: bool  # sold openly, e.g. parental control
     source: str
 
 
 @dataclass
 class Indicators:
     names: dict[str, Indicator] = field(default_factory=dict)
-    certificates: dict[str, Indicator] = field(default_factory=dict)  # SHA-1, lower case
-    files: dict[str, Indicator] = field(default_factory=dict)  # SHA-256, lower case
-    unused: int = 0  # indicators of kinds that droidcheck cannot check yet
+    certificates: dict[str, Indicator] = field(default_factory=dict)  # sha1
+    files: dict[str, Indicator] = field(default_factory=dict)  # sha256
+    unused: int = 0  # other indicator types
 
     def add(self, other):
         self.names |= other.names
@@ -39,7 +34,7 @@ class Indicators:
 
 
 class IndicatorError(Exception):
-    """An indicator file cannot be used. The message is shown to the user."""
+    pass
 
 
 def load_indicators(path):

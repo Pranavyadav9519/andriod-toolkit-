@@ -1,5 +1,3 @@
-"""Write the results for people (text) and for other programs (JSON)."""
-
 import json
 import textwrap
 from dataclasses import asdict
@@ -17,8 +15,7 @@ LIMITS_NOTE = (
 
 
 def clean(text):
-    """Text from a phone is untrusted. Drop control characters, because a crafted name
-    could otherwise send commands to your terminal or hide lines of the report."""
+    """Strip control characters, app data could mess with the terminal."""
     return "".join(c if c.isprintable() else "?" for c in str(text))
 
 

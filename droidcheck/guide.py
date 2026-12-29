@@ -1,8 +1,4 @@
-"""The menu for people who do not know the commands yet.
-
-It runs the same steps as the commands do, and names each command as it goes, so you
-learn them on the way.
-"""
+"""Menu for beginners. Prints the real command before each step."""
 
 import shutil
 from datetime import date
@@ -79,7 +75,7 @@ def choose(menu, last):
         try:
             answer = input("Type a number and press Enter: ").strip()
         except EOFError:
-            return str(last)  # no more input, so take the way out
+            return str(last)  # ctrl+d
         if answer in [str(number) for number in range(1, last + 1)]:
             return answer
         print(f"Please type a number from 1 to {last}.")
@@ -140,7 +136,6 @@ def check_phone():
 
 
 def new_folder():
-    """A folder name that is not used yet. Git ignores names that start with my-phone."""
     base = f"my-phone-{date.today().isoformat()}"
     folder, number = Path(base), 2
     while folder.exists():

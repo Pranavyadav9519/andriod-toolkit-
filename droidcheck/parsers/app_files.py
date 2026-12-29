@@ -1,5 +1,3 @@
-"""Read app_files.json, the app fingerprints that `collect` makes."""
-
 import json
 from dataclasses import dataclass
 
@@ -12,7 +10,6 @@ class AppFile:
 
 
 def parse_app_files(text):
-    """Return {package name: AppFile}, or None when the file is damaged."""
     try:
         return {
             str(name): AppFile(
