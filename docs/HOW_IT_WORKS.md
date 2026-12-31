@@ -63,6 +63,8 @@ phone ──> evidence.py ──> parsers/ ──> modules/ ──> report.py
 | `collect.py` | Copies evidence from a phone with adb |
 | `apk.py` | Reads which maker signed an app file |
 | `evidence.py` | Opens a collected folder or a bug report, so later steps see the same thing |
+| `seal.py` | Signs the evidence, and checks that it was not changed |
+| `redteam.py` | Attacks the seal on copies of the demo phone |
 | `parsers/` | Turns Android's text into Python objects |
 | `iocs.py` | Loads indicators from STIX 2 files |
 | `modules/` | The checks. Each takes a `Phone` and returns findings |
@@ -72,7 +74,8 @@ phone ──> evidence.py ──> parsers/ ──> modules/ ──> report.py
 ## Design notes
 
 - Collecting and scanning are separate, so old evidence can be scanned again with a newer list.
-  `collect` saves SHA-256 hashes, and `scan` warns if a file changed since.
+- `manifest.json` has SHA-256 hashes too, but anyone who edits a file can edit them as well. The
+  seal is signed, so that no longer works.
 - Parsers don't rate anything and checks don't parse anything. If Android changes its output, only
   a parser needs fixing.
 - A parser returns `None` when it doesn't know the format, and the report lists it under NOT
@@ -80,6 +83,22 @@ phone ──> evidence.py ──> parsers/ ──> modules/ ──> report.py
 - An app update has to be signed with the same certificate as the old version. That's why the
   certificate is a better clue than the package name.
 - Text from the phone isn't trusted. Control characters are removed before printing.
+
+## The seal
+
+`seal.txt` has two parts: a list of every file with its size and SHA-256, plus the case, name and
+time, and then an Ed25519 signature of that list. A bug report gets its own `bugreport.zip.seal`.
+
+`verify` asks three questions:
+
+1. Was the list signed by a key I trust? The trusted key is never read from the evidence, or a
+   fake seal could bring its own.
+2. Do the files match the list? Missing, extra and linked files count as changes.
+3. Is the seal code the one on paper? The code is the start of the list's SHA-256. This is the
+   only check that helps after a stolen key or a swapped folder.
+
+The signing is done by `ssh-keygen`, because Python can't sign without extra packages and
+writing our own cryptography would be a mistake.
 
 ## Reading the code
 

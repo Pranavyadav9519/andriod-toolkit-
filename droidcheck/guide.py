@@ -4,7 +4,7 @@ import shutil
 from datetime import date
 from pathlib import Path
 
-from . import evidence, iocs, report
+from . import evidence, iocs, report, seal
 from .collect import CollectError, collect, owner_agrees
 from .pair import pair_with_code, pair_with_qr, qr_problems
 from .scanner import scan
@@ -45,6 +45,8 @@ sideloaded     Installed from outside an app store, for example from a website.
 indicator      A published clue that points to known spyware, such as an app's name.
 certificate    A digital signature that shows which maker an app comes from.
 adb            Android's official tool for talking to a phone from a computer.
+seal           A signed list of every evidence file. It shows if something was changed later.
+seal code      A short code for one seal. Keep it on paper, away from the computer.
 pairing        Phone and computer agreeing, once, to trust each other.
 
 CRITICAL       The app's name, maker or file is on the stalkerware list.
@@ -127,12 +129,28 @@ def check_phone():
     for problem in collect(folder, serial):
         print("Could not collect " + report.clean(problem))
     print(f"Saved the evidence in {folder}")
+    seal_new(folder)
 
     command(f"scan {folder}")
     text = show_scan(folder)
-    (folder / "report.txt").write_text(text, encoding="utf-8")
-    print(f"\nThis report is saved in {folder / 'report.txt'}")
+    # next to the folder, a new file inside would break the seal
+    saved = Path(f"report-{folder.name}.txt")
+    saved.write_text(text, encoding="utf-8")
+    print(f"\nThis report is saved in {saved}")
     print("Now turn debugging off again on the phone, in Developer options.")
+
+
+def seal_new(folder, by=None, case=None):
+    """Seal evidence that was just collected. It is still usable if that fails."""
+    try:
+        show_code(seal.seal(folder, by, case, collected_now=True))
+    except (seal.SealError, OSError) as error:
+        print("NOT SEALED: " + report.clean_lines(error))
+        print(f"Fix that, then run: python3 -m droidcheck seal {folder}")
+
+
+def show_code(code):
+    print(f"\nSealed. Write this code on paper, with the date:\n\n  {code}\n")
 
 
 def new_folder():

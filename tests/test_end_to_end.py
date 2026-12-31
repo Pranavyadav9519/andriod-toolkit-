@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from droidcheck import iocs
+from droidcheck import iocs, seal
 from droidcheck.cli import main
 
 from . import apps, samples
@@ -64,9 +64,11 @@ class EndToEnd(unittest.TestCase):
         )
         adb.chmod(0o755)
         changes = {"PATH": f"{tools}:{os.environ['PATH']}", "FAKE_PHONES": "ABC=device"}
+        changes["DROIDCHECK_KEYS"] = str(self.dir / "keys")
         patch = mock.patch.dict(os.environ, changes)
         patch.start()
         self.addCleanup(patch.stop)
+        seal.make_key(passphrase="")
 
     def packages(self):
         """Give the sample phone real app files to read."""
@@ -207,7 +209,7 @@ class EndToEnd(unittest.TestCase):
     def test_guide_checks_a_phone_by_cable(self):
         with contextlib.chdir(self.dir):
             code, out, _ = self.run_cli(answer=["2", "3", "yes", "", "", "5"])
-            reports = list(self.dir.glob("my-phone-*/report.txt"))
+            reports = list(self.dir.glob("report-my-phone-*.txt"))
         self.assertEqual((code, len(reports)), (0, 1))
         self.assertIn("TheTruthSpy", reports[0].read_text())
         self.assertIn("python3 -m droidcheck collect my-phone-", out)
@@ -222,6 +224,31 @@ class EndToEnd(unittest.TestCase):
         with (folder / "packages.txt").open("a") as file:
             file.write("\n")
         self.assertIn("packages.txt was changed", self.scan_json(folder)[1])
+
+    def test_collected_evidence_is_sealed(self):
+        folder = self.dir / "phone"
+        out = self.run_cli("collect", folder, "--by", "Asha", "--case", "17")[1]
+        code = seal.check(folder).code
+        self.assertIn(code, out)
+        self.assertIn("Seal: good", self.scan_json(folder)[1])
+        self.assertIn("by Asha, case 17", self.scan_json(folder)[1])
+        spoken = code.replace("-", " ").lower()
+        self.assertEqual(self.run_cli("verify", folder, "--code", spoken)[0], 0)
+        self.assertEqual(self.run_cli("verify", folder, "--code", "AAAA")[0], 1)
+
+    def test_deleted_evidence_is_noticed(self):
+        folder = self.collect()
+        (folder / "accessibility.txt").unlink()
+        data, text = self.scan_json(folder)
+        self.assertIn("accessibility.txt was deleted after sealing.", data["warnings"])
+        self.assertIn("Seal: NOT TRUSTED", text)
+
+    def test_evidence_is_kept_if_sealing_fails(self):
+        with mock.patch.object(seal, "ssh_keygen", side_effect=seal.SealError("not installed")):
+            code, out, _ = self.run_cli("collect", self.dir / "phone")
+        self.assertEqual(code, 0)
+        self.assertIn("NOT SEALED", out)
+        self.assertIn("Seal: none", self.scan_json(self.dir / "phone")[1])
 
     def test_unreadable_evidence_is_never_called_clean(self):
         folder = self.collect()
