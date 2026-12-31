@@ -26,3 +26,8 @@ dev = [
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["backend*", "droidcheck*"]
+exclude = ["tests*", "apps*", "examples*", "tools*"]
