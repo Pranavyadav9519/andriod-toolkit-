@@ -64,6 +64,7 @@ class DeviceEnrollRequest(BaseModel):
     manufacturer: str = ""
     consent_scope: str = Field(min_length=1, max_length=128)
     consent_granted: bool
+    enrollment_token: str | None = None
 
 
 class DeviceEnrollResponse(BaseModel):
@@ -118,6 +119,18 @@ def enroll_device(
     user = db.get(User, payload.user_id)
     if not user or user.organization_id != org.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found in organization")
+
+    if payload.enrollment_token:
+        tok = db.scalar(
+            select(EnrollmentToken).where(
+                EnrollmentToken.token_hash == hash_token(payload.enrollment_token),
+                EnrollmentToken.organization_id == org.id,
+            )
+        )
+        now = datetime.now(timezone.utc)
+        if not tok or tok.used_at is not None or tok.revoked_at is not None or tok.expires_at.replace(tzinfo=timezone.utc) < now:
+            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired enrollment token")
+        tok.used_at = now
 
     raw_device_token = secrets.token_urlsafe(32)
     device = db.scalar(
@@ -259,6 +272,11 @@ def device_checkin(
         hash_token(x_device_token), device.device_token_hash
     ):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid device credentials")
+    active_enr = db.scalar(
+        select(DeviceEnrollment).where(DeviceEnrollment.device_id == device.id, DeviceEnrollment.status == "active")
+    )
+    if not active_enr:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Device enrollment is not active")
 
     snapshot = DeviceHealthSnapshot(
         device_id=device.id,
@@ -392,6 +410,13 @@ def register_user(payload: RegisterRequest, db: Session = Depends(get_db)) -> Us
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
     if db.scalar(select(User).where(User.email == payload.email)):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Email already registered")
+    if payload.role_name == "admin":
+        existing_user = db.scalar(select(User).where(User.organization_id == org.id))
+        if existing_user is not None:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Public registration cannot create admin users in an existing organization",
+            )
 
     user = User(
         organization_id=org.id,
@@ -496,6 +521,7 @@ def revoke_device(
     from datetime import datetime, timezone
 
     now = datetime.now(timezone.utc)
+    device.device_token_hash = ""
     for enr in db.scalars(
         select(DeviceEnrollment).where(DeviceEnrollment.device_id == device.id, DeviceEnrollment.status == "active")
     ).all():

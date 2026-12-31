@@ -31,6 +31,7 @@ class DroidCheckHealthWorker(
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val serverUrl = inputData.getString("server_url") ?: return@withContext Result.failure()
         val deviceId = inputData.getString("device_id") ?: return@withContext Result.failure()
+        val deviceToken = inputData.getString("device_token") ?: return@withContext Result.failure()
         val consentGranted = inputData.getBoolean("consent_granted", false)
         if (!consentGranted) {
             return@withContext Result.failure()
@@ -49,6 +50,7 @@ class DroidCheckHealthWorker(
         val conn = (url.openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             setRequestProperty("Content-Type", "application/json")
+            setRequestProperty("X-Device-Token", deviceToken)
             doOutput = true
             connectTimeout = 10_000
             readTimeout = 10_000
