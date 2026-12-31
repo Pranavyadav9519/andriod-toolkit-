@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 from unittest import mock
 
-from droidcheck import iocs, seal
+from droidcheck import seal
 from droidcheck.cli import main
 
 from . import apps, samples
@@ -59,9 +59,7 @@ class EndToEnd(unittest.TestCase):
         }.items():
             (answers / command.replace(" ", "_")).write_text(text)
         adb = tools / "adb"
-        adb.write_text(
-            FAKE_ADB.format(python=sys.executable, log=str(self.log), answers=str(answers))
-        )
+        adb.write_text(FAKE_ADB.format(python=sys.executable, log=str(self.log), answers=str(answers)))
         adb.chmod(0o755)
         changes = {"PATH": f"{tools}:{os.environ['PATH']}", "FAKE_PHONES": "ABC=device"}
         changes["DROIDCHECK_KEYS"] = str(self.dir / "keys")
@@ -138,9 +136,9 @@ class EndToEnd(unittest.TestCase):
     def test_renamed_spyware_is_found_on_the_phone(self):
         maker = hashlib.sha1(apps.certificate("com.example.notes")).hexdigest()
         extra = self.dir / "extra.stix2"
-        extra.write_text(json.dumps({"objects": [
-            {"type": "indicator", "id": "1", "pattern": f"[app:cert.sha1='{maker.upper()}']"}
-        ]}))
+        extra.write_text(
+            json.dumps({"objects": [{"type": "indicator", "id": "1", "pattern": f"[app:cert.sha1='{maker.upper()}']"}]})
+        )
         folder = self.collect()
         text = self.run_cli("scan", folder, "--iocs", extra)[1]
         self.assertIn("signed with the same certificate", text)

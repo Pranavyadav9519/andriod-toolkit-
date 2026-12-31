@@ -1,0 +1,56 @@
+name: Quality Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend-quality:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install project and verification tools
+        run: |
+          python -m pip install --upgrade pip setuptools wheel
+          python -m pip install -e ".[dev]"
+
+      - name: Ruff Lint
+        run: ruff check backend tests apps/desktop-forensics
+
+      - name: Ruff Format Check
+        run: ruff format --check backend tests apps/desktop-forensics
+
+      - name: Mypy Static Type Check
+        run: mypy backend
+
+      - name: Bandit Security Analysis
+        run: bandit -r backend -ll
+
+      - name: pip-audit Dependency Vulnerability Scan
+        run: pip-audit
+
+      - name: Pytest with Coverage (>=85%)
+        run: |
+          coverage run --source=backend -m pytest tests/test_backend_foundation.py tests/test_monitoring_alerts.py tests/test_auth.py tests/test_device_identity.py tests/test_desktop_agent.py tests/test_monitoring_scan.py tests/test_remote_sessions.py tests/test_phases_6_to_10.py tests/test_security_hardening.py -v --strict-markers --strict-config
+          coverage report --fail-under=85
+          coverage xml
+
+      - name: Upload Coverage Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: coverage-report
+          path: coverage.xml

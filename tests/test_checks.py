@@ -42,7 +42,6 @@ class KnownSpyware(unittest.TestCase):
     def test_similar_name_is_not_a_match(self):
         self.assertIsNone(self.severity(App(SPY + ".notes")))
 
-
     def test_renamed_spyware_is_caught_by_maker_or_file(self):
         spy = Indicator("ExampleSpy", False, "test")
         known = Indicators(certificates={"c" * 40: spy}, files={"f" * 64: spy})

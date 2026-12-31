@@ -63,9 +63,7 @@ class SpecialAccess(unittest.TestCase):
         )
 
     def test_accessibility_old_layout(self):
-        self.assertEqual(
-            parse_accessibility(samples.ACCESSIBILITY_OLD), {"com.example.syncservice"}
-        )
+        self.assertEqual(parse_accessibility(samples.ACCESSIBILITY_OLD), {"com.example.syncservice"})
 
     def test_device_admins(self):
         self.assertEqual(parse_device_admins(samples.DEVICE_POLICY), {"com.example.syncservice"})
@@ -75,9 +73,7 @@ class SpecialAccess(unittest.TestCase):
             parse_notification_listeners(samples.LISTENER_SETTING),
             {"com.example.syncservice", "com.example.watch"},
         )
-        self.assertEqual(
-            parse_notification_listeners(samples.LISTENER_SECTION), {"com.example.syncservice"}
-        )
+        self.assertEqual(parse_notification_listeners(samples.LISTENER_SECTION), {"com.example.syncservice"})
         self.assertEqual(parse_notification_listeners("null\n"), set())
 
     def test_unknown_layout_is_not_reported_as_none_found(self):

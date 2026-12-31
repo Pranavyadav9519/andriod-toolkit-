@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DroidCheck Monitor — RMM Dashboard</title>
+  <style>
+    body { font-family: system-ui, sans-serif; margin: 2rem; background: #0f172a; color: #e2e8f0; }
+    .card { background: #1e293b; padding: 1.25rem; border-radius: 8px; margin-bottom: 1rem; }
+    input, button { padding: 0.5rem 0.75rem; border-radius: 6px; border: 1px solid #334155; background: #0f172a; color: #e2e8f0; }
+    button { background: #2563eb; border: none; cursor: pointer; font-weight: 600; }
+    pre { background: #020617; padding: 1rem; border-radius: 6px; overflow-x: auto; }
+  </style>
+</head>
+<body>
+  <h1>DroidCheck Monitor — Central Administration</h1>
+  <div class="card">
+    <h3>Sign In</h3>
+    <input id="email" type="email" placeholder="admin@org.test" />
+    <input id="password" type="password" placeholder="Password" />
+    <button onclick="login()">Login</button>
+    <span id="status"></span>
+  </div>
+  <div class="card">
+    <h3>Enrolled Devices</h3>
+    <button onclick="loadDevices()">Refresh Devices</button>
+    <pre id="devices">Sign in to view devices.</pre>
+  </div>
+  <div class="card">
+    <h3>Active Alerts</h3>
+    <button onclick="loadAlerts()">Refresh Alerts</button>
+    <pre id="alerts">[]</pre>
+  </div>
+  <script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-app.js";
+    import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/11.0.0/firebase-auth.js";
+
+    const firebaseConfig = {
+      apiKey: "AIzaSyClnIGENbkZm30xN8k8Xk2U4nDscn_tOJw",
+      authDomain: "clinclogin.firebaseapp.com",
+      projectId: "clinclogin",
+      storageBucket: "clinclogin.firebasestorage.app",
+      messagingSenderId: "763027297641",
+      appId: "1:763027297641:web:d629004c2ce8ded08e99f8",
+      measurementId: "G-F3HESSQ4QL"
+    };
+    const fbApp = initializeApp(firebaseConfig);
+    const fbAuth = getAuth(fbApp);
+
+    let token = "";
+    window.login = async function login() {
+      const email = document.getElementById("email").value;
+      const password = document.getElementById("password").value;
+      try {
+        const cred = await signInWithEmailAndPassword(fbAuth, email, password);
+        const idToken = await cred.user.getIdToken();
+        const res = await fetch("/api/v1/auth/firebase", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ id_token: idToken })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          token = data.access_token;
+          document.getElementById("status").textContent = " Authenticated (Firebase)";
+          window.loadDevices();
+          window.loadAlerts();
+          return;
+        }
+        document.getElementById("status").textContent = " " + (data.detail || "Backend exchange failed");
+      } catch (err) {
+        document.getElementById("status").textContent = " " + (err.message || "Firebase login failed");
+      }
+    };
+    window.loadDevices = async function loadDevices() {
+      const res = await fetch("/api/v1/devices", { headers: { Authorization: "Bearer " + token } });
+      document.getElementById("devices").textContent = JSON.stringify(await res.json(), null, 2);
+    };
+    window.loadAlerts = async function loadAlerts() {
+      const res = await fetch("/api/v1/alerts?acknowledged=false", { headers: { Authorization: "Bearer " + token } });
+      document.getElementById("alerts").textContent = JSON.stringify(await res.json(), null, 2);
+    };
+  </script>
+</body>
+</html>
