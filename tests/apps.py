@@ -41,8 +41,7 @@ def app_v2(cert, scheme=0x7109871A):
     signer = _packed(signed_data, b"signatures", b"key")
     value = _packed(_packed(signer))
     pairs = b"".join(
-        struct.pack("<QI", len(data) + 4, number) + data
-        for number, data in ((0x42726577, b"padding"), (scheme, value))
+        struct.pack("<QI", len(data) + 4, number) + data for number, data in ((0x42726577, b"padding"), (scheme, value))
     )
     size = struct.pack("<Q", len(pairs) + 24)
     block = size + pairs + size + b"APK Sig Block 42"
@@ -53,8 +52,6 @@ def app_v2(cert, scheme=0x7109871A):
 
 
 def app_v1(cert):
-    signed_data = _der(
-        0x30, _der(2, b"\1"), _der(0x31), _der(0x30), _der(0xA0, cert), _der(0x31)
-    )
+    signed_data = _der(0x30, _der(2, b"\1"), _der(0x31), _der(0x30), _der(0xA0, cert), _der(0x31))
     pkcs7 = _der(0x30, _der(6, b"\x2a"), _der(0xA0, signed_data))
     return unsigned_app([("META-INF/CERT.RSA", pkcs7)])

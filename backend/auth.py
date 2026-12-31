@@ -67,9 +67,9 @@ def decode_access_token(token: str) -> dict:
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token format") from exc
 
-    expected_sig = base64.urlsafe_b64encode(
-        hmac.new(_SECRET_KEY, body.encode(), hashlib.sha256).digest()
-    ).decode().rstrip("=")
+    expected_sig = (
+        base64.urlsafe_b64encode(hmac.new(_SECRET_KEY, body.encode(), hashlib.sha256).digest()).decode().rstrip("=")
+    )
     if not hmac.compare_digest(sig, expected_sig):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token signature")
 

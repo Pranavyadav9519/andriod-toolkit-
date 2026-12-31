@@ -1,9 +1,9 @@
 """FastAPI application entrypoint for DroidCheck Monitor."""
 
-from contextlib import asynccontextmanager
-from datetime import datetime, timedelta, timezone
 import hmac
 import secrets
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
@@ -126,13 +126,13 @@ def enroll_device(
             EnrollmentToken.organization_id == org.id,
         )
     )
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     if (
         not tok
         or tok.user_id != current_user.id
         or tok.used_at is not None
         or tok.revoked_at is not None
-        or tok.expires_at.replace(tzinfo=timezone.utc) < now
+        or tok.expires_at.replace(tzinfo=UTC) < now
     ):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired enrollment token")
     res = db.execute(
@@ -140,7 +140,7 @@ def enroll_device(
         .where(EnrollmentToken.id == tok.id, EnrollmentToken.used_at.is_(None))
         .values(used_at=now)
     )
-    if res.rowcount != 1:
+    if getattr(res, "rowcount", 0) != 1:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enrollment token already used")
 
     raw_device_token = secrets.token_urlsafe(32)
@@ -252,7 +252,7 @@ def create_qr_enrollment_token(
             token_hash=hash_token(token),
             organization_id=org.id,
             user_id=user.id,
-            expires_at=datetime.now(timezone.utc) + timedelta(minutes=15),
+            expires_at=datetime.now(UTC) + timedelta(minutes=15),
         )
     )
     db.add(
@@ -279,8 +279,10 @@ def device_checkin(
     db: Session = Depends(get_db),
 ) -> HealthCheckinResponse:
     device = db.get(Device, payload.device_id)
-    if not device or not device.device_token_hash or not hmac.compare_digest(
-        hash_token(x_device_token), device.device_token_hash
+    if (
+        not device
+        or not device.device_token_hash
+        or not hmac.compare_digest(hash_token(x_device_token), device.device_token_hash)
     ):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid device credentials")
     active_enr = db.scalar(
@@ -529,9 +531,9 @@ def revoke_device(
     if not device or device.organization_id != current_user.organization_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
 
-    from datetime import datetime, timezone
+    from datetime import datetime
 
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     device.device_token_hash = ""
     for enr in db.scalars(
         select(DeviceEnrollment).where(DeviceEnrollment.device_id == device.id, DeviceEnrollment.status == "active")
@@ -696,12 +698,14 @@ def approve_remote_session(
     if not session:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
     device = db.get(Device, session.device_id)
-    if not device or not device.device_token_hash or not hmac.compare_digest(
-        hash_token(x_device_token), device.device_token_hash
+    if (
+        not device
+        or not device.device_token_hash
+        or not hmac.compare_digest(hash_token(x_device_token), device.device_token_hash)
     ):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Device-owner approval required")
     session.status = "approved"
-    session.expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+    session.expires_at = datetime.now(UTC) + timedelta(minutes=30)
     db.add(
         AuditLog(
             organization_id=device.organization_id,
@@ -751,7 +755,9 @@ def queue_diagnostic_command(
         )
     )
     db.commit()
-    return CommandOut(id=action.id, session_id=action.session_id, command_name=action.command_name, status=action.status)
+    return CommandOut(
+        id=action.id, session_id=action.session_id, command_name=action.command_name, status=action.status
+    )
 
 
 @app.post("/api/v1/sessions/{session_id}/end", response_model=SessionOut)
@@ -763,10 +769,10 @@ def end_remote_session(
     session = db.get(RemoteSupportSession, session_id)
     if not session or session.organization_id != current_user.organization_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
-    from datetime import datetime, timezone
+    from datetime import datetime
 
     session.status = "ended"
-    session.ended_at = datetime.now(timezone.utc)
+    session.ended_at = datetime.now(UTC)
     db.add(
         AuditLog(
             organization_id=current_user.organization_id,

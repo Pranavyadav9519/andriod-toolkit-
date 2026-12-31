@@ -2,9 +2,8 @@
 
 from fastapi.testclient import TestClient
 
-from backend.database import Base, SessionLocal, engine
+from backend.database import Base, engine
 from backend.main import app
-from backend.models import User
 
 
 def setup_function() -> None:
@@ -32,7 +31,9 @@ def test_qr_enrollment_checkin_and_alerts() -> None:
         ).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
 
-        qr = client.post("/api/v1/enrollment/qr-token", headers=headers, json={"organization_id": org_id, "user_id": user_id})
+        qr = client.post(
+            "/api/v1/enrollment/qr-token", headers=headers, json={"organization_id": org_id, "user_id": user_id}
+        )
         assert qr.status_code == 201
         assert qr.json()["enrollment_uri"].startswith("droidcheck://enroll?")
 

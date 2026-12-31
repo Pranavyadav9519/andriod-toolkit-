@@ -31,7 +31,9 @@ def test_screen_share_and_application_inventory() -> None:
         ).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
 
-        qr_tok = client.post("/api/v1/enrollment/qr-token", headers=headers, json={"organization_id": org_id, "user_id": user_id}).json()["token"]
+        qr_tok = client.post(
+            "/api/v1/enrollment/qr-token", headers=headers, json={"organization_id": org_id, "user_id": user_id}
+        ).json()["token"]
         enroll_data = client.post(
             "/api/v1/enrollment",
             headers=headers,

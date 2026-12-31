@@ -93,9 +93,7 @@ class Pairing(unittest.TestCase):
 
     def test_everything_missing_is_listed_at_once(self):
         network = FakeNetwork()
-        code, _, err = self.run_pair(
-            network, missing=("qrencode", "avahi-browse"), own_address="10.0.2.15"
-        )
+        code, _, err = self.run_pair(network, missing=("qrencode", "avahi-browse"), own_address="10.0.2.15")
         self.assertEqual((code, network.qr_text), (2, None))
         self.assertIn("sudo apt install qrencode avahi-daemon avahi-utils", err)
         self.assertIn("Bridged Adapter", err)
@@ -111,7 +109,10 @@ class Pairing(unittest.TestCase):
     def test_code_way_works_without_the_qr_programs(self):
         answers = ("yes", f"{PHONE}:2222", "123456", f"{PHONE}:4444")
         code, _, _ = self.run_pair(
-            FakeNetwork(), "--code", answers=answers, missing=("qrencode", "avahi-browse"),
+            FakeNetwork(),
+            "--code",
+            answers=answers,
+            missing=("qrencode", "avahi-browse"),
             own_address="10.0.2.15",
         )
         self.assertEqual(code, 0)

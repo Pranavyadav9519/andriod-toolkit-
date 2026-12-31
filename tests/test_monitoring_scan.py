@@ -31,7 +31,9 @@ def test_forensic_scan_endpoint_persists_alerts() -> None:
         ).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
 
-        qr_tok = client.post("/api/v1/enrollment/qr-token", headers=headers, json={"organization_id": org_id, "user_id": user_id}).json()["token"]
+        qr_tok = client.post(
+            "/api/v1/enrollment/qr-token", headers=headers, json={"organization_id": org_id, "user_id": user_id}
+        ).json()["token"]
         device_id = client.post(
             "/api/v1/enrollment",
             headers=headers,

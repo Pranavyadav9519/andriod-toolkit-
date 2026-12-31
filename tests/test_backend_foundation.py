@@ -2,9 +2,8 @@
 
 from fastapi.testclient import TestClient
 
-from backend.database import Base, SessionLocal, engine
+from backend.database import Base, engine
 from backend.main import app
-from backend.models import User
 
 
 def setup_function() -> None:

@@ -5,9 +5,8 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-from backend.database import Base, SessionLocal, engine
+from backend.database import Base, engine
 from backend.main import app
-from backend.models import User
 
 _AGENT_PATH = Path(__file__).resolve().parent.parent / "apps" / "desktop-forensics" / "agent.py"
 _SPEC = importlib.util.spec_from_file_location("desktop_agent", _AGENT_PATH)
@@ -63,5 +62,7 @@ def test_desktop_agent_collects_and_checks_in() -> None:
             },
         ).json()
 
-        res = desktop_agent.send_checkin("http://testserver", enroll["device_id"], enroll["device_token"], client=client)
+        res = desktop_agent.send_checkin(
+            "http://testserver", enroll["device_id"], enroll["device_token"], client=client
+        )
         assert res["snapshot_id"]
