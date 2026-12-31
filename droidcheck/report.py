@@ -2,7 +2,7 @@ import json
 import textwrap
 from dataclasses import asdict
 
-from . import __version__
+from . import __version__, seal
 
 SAFETY_NOTE = (
     "If someone may be spying on you, removing the app can alert them and destroy "
@@ -23,8 +23,26 @@ def clean_lines(text):
     return "\n".join(clean(line) for line in str(text).split("\n"))
 
 
+def seal_line(check):
+    """One line about the seal, for the top of the report."""
+    if check.state == seal.UNSEALED:
+        return "Seal: none"
+    if check.state != seal.GOOD:
+        return "Seal: NOT TRUSTED, read the warnings about the evidence"
+    made = check.statement
+    line = f"Seal: good, made {made.get('sealed_at')} by {made.get('sealed_by')}"
+    if made.get("case"):
+        line += f", case {made['case']}"
+    if not made.get("sealed_during_collection"):
+        line += ", by hand and not during collection"
+    return clean(line)
+
+
 def as_text(result, evidence):
     lines = [f"droidcheck {__version__}", f"Evidence: {clean(evidence.source)}"]
+    lines.append(seal_line(evidence.seal))
+    if evidence.seal.code:
+        lines.append(f"Seal code: {evidence.seal.code}")
     if evidence.device:
         lines.append(
             "Phone: " + ", ".join(f"{clean(k)} {clean(v)}" for k, v in evidence.device.items())
@@ -66,6 +84,7 @@ def as_json(result, evidence):
         {
             "version": __version__,
             "evidence": evidence.source,
+            "seal": {"state": evidence.seal.state, "code": evidence.seal.code},
             "device": evidence.device,
             "apps_read": len(result.phone.apps),
             "indicators": {

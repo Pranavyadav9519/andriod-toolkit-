@@ -59,6 +59,41 @@ better.
 
 Turn debugging off when you're done.
 
+## Protect the evidence
+
+`collect` seals the folder by itself. It prints a seal code. **Write that code on paper.** Later:
+
+```bash
+python3 -m droidcheck verify my-phone --code "THE CODE FROM PAPER"
+```
+
+It tells you if a file was changed, deleted or added, or if the folder was swapped.
+
+| Command | Use |
+| --- | --- |
+| `redteam` | Attacks the seal on demo data and shows what it catches and misses |
+| `seal bugreport.zip` | Seals a bug report, or any folder or file |
+| `verify FOLDER --key seal_key.pub` | Checks evidence that someone else sealed |
+
+The first seal makes a key in `~/.config/droidcheck` and asks for a passphrase. Give others
+`seal_key.pub` in person if they need to check your seals. Never share `seal_key`. Save reports
+outside the evidence folder, because a new file inside it breaks the seal.
+
+A seal needs `ssh-keygen` (`sudo apt install openssh-client`).
+
+### What a seal can't prove
+
+- That the evidence was true to begin with. A change made before sealing is not seen, and a hacked
+  phone can give false answers.
+- When it was sealed. The time comes from the computer's clock.
+- Who really sealed it. The name is typed in, and only shows whose key was used.
+- Anything against a stolen key and passphrase, or a computer that is hacked, unless you compare
+  the code on paper.
+- That a court will accept it. That needs lawyers, procedures and an approved lab.
+
+It shows changes, it doesn't prevent them, and it doesn't hide the evidence. Keep a backup, and
+encrypt the disk.
+
 ## Checks
 
 `known-spyware` compares every app with the Echap stalkerware list: package name, signing

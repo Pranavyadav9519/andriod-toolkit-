@@ -6,6 +6,8 @@ import re
 import zipfile
 from pathlib import Path
 
+from . import seal
+
 FILES = {
     "packages": "packages.txt",
     "package_names": "package_names.txt",
@@ -32,22 +34,23 @@ class EvidenceError(Exception):
 
 
 class Evidence:
-    def __init__(self, source, texts, device=None, warnings=None):
+    def __init__(self, source, texts, device=None, warnings=None, seal_check=None):
         self.source = str(source)
         self.texts = texts
         self.device = device or {}
         self.warnings = warnings or []
+        self.seal = seal_check or seal.SealCheck(seal.UNSEALED)
 
     def get(self, name):
         return self.texts.get(name)
 
 
-def load(path):
+def load(path, key=None):
     path = Path(path)
     if path.is_dir():
-        return _load_folder(path)
+        return _load_folder(path, check_seal(path, key))
     if path.is_file() and zipfile.is_zipfile(path):
-        return _load_bugreport(path)
+        return _load_bugreport(path, check_seal(path, key))
     if not path.exists():
         raise EvidenceError(
             f"There is no folder or file named {path} here yet.\n"
@@ -60,12 +63,19 @@ def load(path):
     raise EvidenceError(f"{path} is not a droidcheck folder or a bug report .zip.")
 
 
+def check_seal(path, key=None):
+    try:
+        return seal.check(path, key)
+    except seal.SealError as error:
+        return seal.SealCheck(seal.UNKNOWN, [f"The seal could not be checked. {error}"])
+
+
 def sha256(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def _load_folder(folder):
-    texts, warnings = {}, []
+def _load_folder(folder, seal_check):
+    texts, warnings = {}, list(seal_check.problems)
     manifest = {}
     manifest_path = folder / MANIFEST
     if manifest_path.is_file():
@@ -88,14 +98,17 @@ def _load_folder(folder):
         data = file.read_bytes()
         if filename in hashes and hashes[filename] != sha256(data):
             warnings.append(f"{filename} was changed after it was collected.")
+        if seal_check.state == seal.GOOD and seal_check.sha256_of(filename) != sha256(data):
+            seal_check.state = seal.BROKEN
+            warnings.append(f"{filename} was changed while it was being checked.")
         texts[name] = data.decode("utf-8", errors="replace")
 
     if "packages" not in texts:
         raise EvidenceError(f"{folder} has no {FILES['packages']}, so there are no apps to check.")
-    return Evidence(folder, texts, device, warnings)
+    return Evidence(folder, texts, device, warnings, seal_check)
 
 
-def _load_bugreport(path):
+def _load_bugreport(path, seal_check):
     try:
         with zipfile.ZipFile(path) as archive:
             info = _main_report(archive)
@@ -126,7 +139,7 @@ def _load_bugreport(path):
         found = re.search(rf"^\[{re.escape(prop)}\]: \[(.*)\]\s*$", report, re.MULTILINE)
         if found:
             device[key] = found.group(1)
-    return Evidence(path, texts, device)
+    return Evidence(path, texts, device, list(seal_check.problems), seal_check)
 
 
 def _main_report(archive):

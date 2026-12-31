@@ -32,6 +32,10 @@ it, so `scan my-phone` cannot work before `collect my-phone`.
 
 With a USB cable, skip step 2.
 
+Step 3 also seals the folder and prints a seal code. Write it on paper. The first time, it asks you
+to choose a passphrase. To see later if anyone changed the folder, run
+`python3 -m droidcheck verify my-phone`.
+
 ## All commands
 
 | Command | Use it when |
@@ -40,6 +44,8 @@ With a USB cable, skip step 2.
 | `python3 -m droidcheck --help` | You forgot a command |
 | `python3 -m droidcheck scan examples/demo-phone` | You want to practise |
 | `python3 -m droidcheck pair --code` | The QR code does not show or does not work |
+| `python3 -m droidcheck redteam` | You want to see attacks on the evidence get caught |
+| `python3 -m droidcheck verify my-phone` | You want to know if evidence was changed |
 | `python3 -m droidcheck scan bugreport.zip` | You saved a bug report on the phone |
 | `python3 -m droidcheck scan my-phone --report report.txt` | You want to keep the report |
 
