@@ -32,7 +32,7 @@ def test_screen_share_and_application_inventory() -> None:
         headers = {"Authorization": f"Bearer {token}"}
 
         qr_tok = client.post("/api/v1/enrollment/qr-token", headers=headers, json={"organization_id": org_id, "user_id": user_id}).json()["token"]
-        device_id = client.post(
+        enroll_data = client.post(
             "/api/v1/enrollment",
             headers=headers,
             json={
@@ -44,12 +44,14 @@ def test_screen_share_and_application_inventory() -> None:
                 "consent_granted": True,
                 "enrollment_token": qr_tok,
             },
-        ).json()["device_id"]
+        ).json()
+        device_id = enroll_data["device_id"]
+        device_token = enroll_data["device_token"]
 
         # Phase 6: Screen share requires approved session
         sess_id = client.post("/api/v1/sessions", headers=headers, json={"device_id": device_id}).json()["id"]
         assert client.post(f"/api/v1/sessions/{sess_id}/screen-share", headers=headers).status_code == 403
-        client.post(f"/api/v1/sessions/{sess_id}/approve", headers=headers)
+        client.post(f"/api/v1/sessions/{sess_id}/approve", headers={"X-Device-Token": device_token})
         share = client.post(f"/api/v1/sessions/{sess_id}/screen-share", headers=headers)
         assert share.status_code == 200
         assert share.json()["status"] == "ready"

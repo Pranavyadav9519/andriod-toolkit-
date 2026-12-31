@@ -7,7 +7,7 @@ import secrets
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from droidcheck import iocs as dc_iocs
@@ -135,7 +135,13 @@ def enroll_device(
         or tok.expires_at.replace(tzinfo=timezone.utc) < now
     ):
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired enrollment token")
-    tok.used_at = now
+    res = db.execute(
+        update(EnrollmentToken)
+        .where(EnrollmentToken.id == tok.id, EnrollmentToken.used_at.is_(None))
+        .values(used_at=now)
+    )
+    if res.rowcount != 1:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Enrollment token already used")
 
     raw_device_token = secrets.token_urlsafe(32)
     device = db.scalar(
@@ -683,18 +689,23 @@ def request_remote_session(
 @app.post("/api/v1/sessions/{session_id}/approve", response_model=SessionOut)
 def approve_remote_session(
     session_id: str,
-    current_user: User = Depends(get_current_user),
+    x_device_token: str = Header(..., alias="X-Device-Token"),
     db: Session = Depends(get_db),
 ) -> SessionOut:
     session = db.get(RemoteSupportSession, session_id)
-    if not session or session.organization_id != current_user.organization_id:
+    if not session:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Session not found")
+    device = db.get(Device, session.device_id)
+    if not device or not device.device_token_hash or not hmac.compare_digest(
+        hash_token(x_device_token), device.device_token_hash
+    ):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Device-owner approval required")
     session.status = "approved"
+    session.expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
     db.add(
         AuditLog(
-            organization_id=current_user.organization_id,
-            actor_user_id=current_user.id,
-            action="session.approved",
+            organization_id=device.organization_id,
+            action="session.approved_by_device",
             target_type="remote_support_session",
             target_id=session.id,
         )
@@ -866,3 +877,46 @@ def list_applications(
         )
         for r in rows
     ]
+
+
+class FirebaseLoginRequest(BaseModel):
+    id_token: str = Field(min_length=10)
+
+
+@app.post("/api/v1/auth/firebase", response_model=TokenResponse)
+def firebase_login(payload: FirebaseLoginRequest, db: Session = Depends(get_db)) -> TokenResponse:
+    """Exchange a verified Firebase ID token for a DroidCheck Monitor session token."""
+    try:
+        import firebase_admin
+        from firebase_admin import auth as fb_auth
+    except ImportError as exc:
+        raise HTTPException(status_code=status.HTTP_501_NOT_IMPLEMENTED, detail="firebase-admin not installed") from exc
+
+    if not firebase_admin._apps:
+        firebase_admin.initialize_app()
+
+    try:
+        decoded = fb_auth.verify_id_token(payload.id_token)
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid Firebase ID token") from exc
+
+    email = decoded.get("email")
+    if not email:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Firebase token missing email claim")
+
+    user = db.scalar(select(User).where(User.email == email))
+    if not user or not user.is_active:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not provisioned in DroidCheck")
+
+    token = create_access_token(user.id, user.organization_id, user.role_name)
+    db.add(
+        AuditLog(
+            organization_id=user.organization_id,
+            actor_user_id=user.id,
+            action="user.firebase_login",
+            target_type="user",
+            target_id=user.id,
+        )
+    )
+    db.commit()
+    return TokenResponse(access_token=token)

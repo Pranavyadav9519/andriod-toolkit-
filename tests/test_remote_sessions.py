@@ -32,7 +32,7 @@ def test_remote_session_approval_and_allowlisted_commands() -> None:
         headers = {"Authorization": f"Bearer {token}"}
 
         qr_tok = client.post("/api/v1/enrollment/qr-token", headers=headers, json={"organization_id": org_id, "user_id": user_id}).json()["token"]
-        device_id = client.post(
+        enroll_data = client.post(
             "/api/v1/enrollment",
             headers=headers,
             json={
@@ -44,7 +44,9 @@ def test_remote_session_approval_and_allowlisted_commands() -> None:
                 "consent_granted": True,
                 "enrollment_token": qr_tok,
             },
-        ).json()["device_id"]
+        ).json()
+        device_id = enroll_data["device_id"]
+        device_token = enroll_data["device_token"]
 
         sess = client.post("/api/v1/sessions", headers=headers, json={"device_id": device_id})
         assert sess.status_code == 201
@@ -59,8 +61,8 @@ def test_remote_session_approval_and_allowlisted_commands() -> None:
         )
         assert blocked.status_code == 403
 
-        # Approve session
-        approved = client.post(f"/api/v1/sessions/{session_id}/approve", headers=headers)
+        # Approve session using device-owner X-Device-Token
+        approved = client.post(f"/api/v1/sessions/{session_id}/approve", headers={"X-Device-Token": device_token})
         assert approved.status_code == 200
         assert approved.json()["status"] == "approved"
 
