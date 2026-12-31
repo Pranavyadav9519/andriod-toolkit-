@@ -1,0 +1,27 @@
+services:
+  api:
+    build:
+      context: ../..
+      dockerfile: infrastructure/docker/Dockerfile
+    ports:
+      - "8000:8000"
+    environment:
+      DROIDCHECK_DATABASE_URL: postgresql+psycopg://droidcheck:droidcheck@postgres:5432/droidcheck
+      DROIDCHECK_SECRET_KEY: change-me-in-production
+    depends_on:
+      - postgres
+      - redis
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: droidcheck
+      POSTGRES_PASSWORD: droidcheck
+      POSTGRES_DB: droidcheck
+    ports:
+      - "5432:5432"
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6379:6379"

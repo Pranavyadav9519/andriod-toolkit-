@@ -6,3 +6,8 @@ bugreport*
 /report*.txt
 /report*.json
 *.zip
+
+.venv/
+*.db
+*.egg-info/
+.pytest_cache/
