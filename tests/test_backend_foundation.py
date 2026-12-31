@@ -42,6 +42,12 @@ def test_organization_and_authorized_device_enrollment() -> None:
         ).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
 
+        qr_tok = client.post(
+            "/api/v1/enrollment/qr-token",
+            headers=headers,
+            json={"organization_id": org_id, "user_id": user_id},
+        ).json()["token"]
+
         # Missing consent must be rejected
         denied = client.post(
             "/api/v1/enrollment",
@@ -53,6 +59,7 @@ def test_organization_and_authorized_device_enrollment() -> None:
                 "platform": "android",
                 "consent_scope": "health,inventory",
                 "consent_granted": False,
+                "enrollment_token": qr_tok,
             },
         )
         assert denied.status_code == 400
@@ -71,6 +78,7 @@ def test_organization_and_authorized_device_enrollment() -> None:
                 "manufacturer": "Google",
                 "consent_scope": "health,inventory",
                 "consent_granted": True,
+                "enrollment_token": qr_tok,
             },
         )
         assert ok.status_code == 201

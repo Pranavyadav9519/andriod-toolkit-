@@ -64,7 +64,7 @@ class DeviceEnrollRequest(BaseModel):
     manufacturer: str = ""
     consent_scope: str = Field(min_length=1, max_length=128)
     consent_granted: bool
-    enrollment_token: str | None = None
+    enrollment_token: str = Field(min_length=1)
 
 
 class DeviceEnrollResponse(BaseModel):
@@ -120,17 +120,22 @@ def enroll_device(
     if not user or user.organization_id != org.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found in organization")
 
-    if payload.enrollment_token:
-        tok = db.scalar(
-            select(EnrollmentToken).where(
-                EnrollmentToken.token_hash == hash_token(payload.enrollment_token),
-                EnrollmentToken.organization_id == org.id,
-            )
+    tok = db.scalar(
+        select(EnrollmentToken).where(
+            EnrollmentToken.token_hash == hash_token(payload.enrollment_token),
+            EnrollmentToken.organization_id == org.id,
         )
-        now = datetime.now(timezone.utc)
-        if not tok or tok.used_at is not None or tok.revoked_at is not None or tok.expires_at.replace(tzinfo=timezone.utc) < now:
-            raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired enrollment token")
-        tok.used_at = now
+    )
+    now = datetime.now(timezone.utc)
+    if (
+        not tok
+        or tok.user_id != current_user.id
+        or tok.used_at is not None
+        or tok.revoked_at is not None
+        or tok.expires_at.replace(tzinfo=timezone.utc) < now
+    ):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invalid or expired enrollment token")
+    tok.used_at = now
 
     raw_device_token = secrets.token_urlsafe(32)
     device = db.scalar(

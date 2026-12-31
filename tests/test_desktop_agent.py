@@ -44,6 +44,11 @@ def test_desktop_agent_collects_and_checks_in() -> None:
             json={"email": "desk@org.test", "password": "StrongPassword123!"},
         ).json()["access_token"]
 
+        qr_tok = client.post(
+            "/api/v1/enrollment/qr-token",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"organization_id": org_id, "user_id": user_id},
+        ).json()["token"]
         enroll = client.post(
             "/api/v1/enrollment",
             headers={"Authorization": f"Bearer {token}"},
@@ -54,6 +59,7 @@ def test_desktop_agent_collects_and_checks_in() -> None:
                 "platform": "android",
                 "consent_scope": "health",
                 "consent_granted": True,
+                "enrollment_token": qr_tok,
             },
         ).json()
 

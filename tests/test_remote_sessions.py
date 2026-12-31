@@ -31,6 +31,7 @@ def test_remote_session_approval_and_allowlisted_commands() -> None:
         ).json()["access_token"]
         headers = {"Authorization": f"Bearer {token}"}
 
+        qr_tok = client.post("/api/v1/enrollment/qr-token", headers=headers, json={"organization_id": org_id, "user_id": user_id}).json()["token"]
         device_id = client.post(
             "/api/v1/enrollment",
             headers=headers,
@@ -41,6 +42,7 @@ def test_remote_session_approval_and_allowlisted_commands() -> None:
                 "platform": "android",
                 "consent_scope": "support",
                 "consent_granted": True,
+                "enrollment_token": qr_tok,
             },
         ).json()["device_id"]
 

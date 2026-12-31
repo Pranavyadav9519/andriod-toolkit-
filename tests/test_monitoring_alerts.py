@@ -46,6 +46,7 @@ def test_qr_enrollment_checkin_and_alerts() -> None:
                 "platform": "android",
                 "consent_scope": "health",
                 "consent_granted": True,
+                "enrollment_token": qr.json()["token"],
             },
         )
         assert enroll.status_code == 201
