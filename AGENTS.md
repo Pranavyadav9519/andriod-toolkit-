@@ -33,6 +33,16 @@ These rules apply to every human and AI agent working in this repository.
 - [ ] Documentation and migration notes are updated where needed.
 - [ ] Final report lists files changed, exact commands, results, limitations, and unrun checks.
 
+## Team operating model
+- The DroidCheck Coordinator is the primary technical orchestrator. The Project Manager owns scope, priorities, acceptance criteria, and stakeholder decisions; the Delivery Manager owns milestones, dependencies, blockers, and release readiness.
+- The Technical Architect owns cross-cutting design decisions and interface contracts. Specialists own only their named domains; the coordinator assigns one owner per file/module for each task.
+- Product Analyst clarifies user journeys and acceptance criteria before implementation. UX/UI Designer supplies interaction and accessibility guidance before dashboard implementation.
+- Backend/API, database, identity/access, API integration, dashboard, frontend integration, Android, desktop, and iOS/WearOS specialists coordinate through versioned contracts and documented handoffs.
+- DevOps/CI, cloud/release, and observability specialists own delivery infrastructure, deployment safety, and operational visibility. QA and integration QA verify behavior independently; Security/Privacy reviews sensitive flows; the Independent Reviewer remains read-only.
+- Parallelize discovery and independent modules. Serialize shared contracts, schema migrations, shared configuration, and integration changes. Never have multiple agents edit the same file concurrently.
+- Every feature starts with scope, acceptance criteria, impacted modules, dependencies, data/privacy impact, test plan, and rollback considerations.
+- Every delivery ends with a concise status report, evidence-backed verification matrix, unresolved risks, and a human merge/release decision.
+
 ## Collaboration protocol
 - Each specialist owns a clearly bounded area. Avoid simultaneous edits to the same file.
 - The coordinator assigns file ownership and integration order before parallel work.
