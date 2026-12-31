@@ -33,6 +33,7 @@ def test_remote_session_approval_and_allowlisted_commands() -> None:
 
         device_id = client.post(
             "/api/v1/enrollment",
+            headers=headers,
             json={
                 "organization_id": org_id,
                 "user_id": user_id,

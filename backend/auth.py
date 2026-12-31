@@ -15,8 +15,14 @@ from sqlalchemy.orm import Session
 from .database import get_db
 from .models import User
 
-_SECRET_KEY = os.getenv("DROIDCHECK_SECRET_KEY", "dev-insecure-change-me-in-prod").encode("utf-8")
+_ENV = os.getenv("DROIDCHECK_ENV", "development").lower()
+_RAW_SECRET = os.getenv("DROIDCHECK_SECRET_KEY")
+if _ENV == "production" and (not _RAW_SECRET or len(_RAW_SECRET) < 32):
+    raise RuntimeError("DROIDCHECK_SECRET_KEY (min 32 chars) must be set in production")
+_SECRET_KEY = (_RAW_SECRET or secrets.token_urlsafe(32)).encode("utf-8")
 _TOKEN_TTL_SECONDS = int(os.getenv("DROIDCHECK_TOKEN_TTL", "3600"))
+_TOKEN_ISSUER = "droidcheck-monitor"
+_TOKEN_AUDIENCE = "droidcheck-api"
 _bearer = HTTPBearer(auto_error=False)
 
 
@@ -42,6 +48,8 @@ def verify_password(password: str, stored_hash: str) -> bool:
 def create_access_token(user_id: str, org_id: str, role_name: str) -> str:
     """Create a short-lived HMAC-SHA256 signed bearer token."""
     payload = {
+        "iss": _TOKEN_ISSUER,
+        "aud": _TOKEN_AUDIENCE,
         "sub": user_id,
         "org": org_id,
         "role": role_name,
@@ -67,6 +75,8 @@ def decode_access_token(token: str) -> dict:
 
     padded = body + "=" * (-len(body) % 4)
     payload = json.loads(base64.urlsafe_b64decode(padded))
+    if payload.get("iss") != _TOKEN_ISSUER or payload.get("aud") != _TOKEN_AUDIENCE:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token claims")
     if payload.get("exp", 0) < int(time.time()):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired")
     return payload
@@ -95,3 +105,8 @@ def require_role(*allowed_roles: str):
         return user
 
     return _checker
+
+
+def hash_token(raw_token: str) -> str:
+    """Hash an enrollment or device token with SHA-256 for safe database storage."""
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()

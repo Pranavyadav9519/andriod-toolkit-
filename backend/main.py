@@ -1,9 +1,11 @@
 """FastAPI application entrypoint for DroidCheck Monitor."""
 
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+import hmac
 import secrets
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -11,7 +13,7 @@ from sqlalchemy.orm import Session
 from droidcheck import iocs as dc_iocs
 from droidcheck.scanner import scan as dc_scan
 
-from .auth import create_access_token, get_current_user, hash_password, require_role, verify_password
+from .auth import create_access_token, get_current_user, hash_password, hash_token, require_role, verify_password
 from .database import Base, engine, get_db
 from .models import (
     Alert,
@@ -21,6 +23,7 @@ from .models import (
     Device,
     DeviceEnrollment,
     DeviceHealthSnapshot,
+    EnrollmentToken,
     ManagementAction,
     Organization,
     RemoteSupportSession,
@@ -66,6 +69,7 @@ class DeviceEnrollRequest(BaseModel):
 class DeviceEnrollResponse(BaseModel):
     device_id: str
     enrollment_id: str
+    device_token: str
     status: str
 
 
@@ -96,7 +100,13 @@ def create_organization(payload: OrganizationCreate, db: Session = Depends(get_d
 
 
 @app.post("/api/v1/enrollment", response_model=DeviceEnrollResponse, status_code=status.HTTP_201_CREATED)
-def enroll_device(payload: DeviceEnrollRequest, db: Session = Depends(get_db)) -> DeviceEnrollResponse:
+def enroll_device(
+    payload: DeviceEnrollRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> DeviceEnrollResponse:
+    if payload.organization_id != current_user.organization_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cross-organization enrollment forbidden")
     if not payload.consent_granted:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -109,6 +119,7 @@ def enroll_device(payload: DeviceEnrollRequest, db: Session = Depends(get_db)) -
     if not user or user.organization_id != org.id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found in organization")
 
+    raw_device_token = secrets.token_urlsafe(32)
     device = db.scalar(
         select(Device).where(
             Device.organization_id == org.id,
@@ -123,9 +134,12 @@ def enroll_device(payload: DeviceEnrollRequest, db: Session = Depends(get_db)) -
             os_version=payload.os_version,
             model=payload.model,
             manufacturer=payload.manufacturer,
+            device_token_hash=hash_token(raw_device_token),
         )
         db.add(device)
         db.flush()
+    else:
+        device.device_token_hash = hash_token(raw_device_token)
 
     enrollment = DeviceEnrollment(device_id=device.id, status="active")
     db.add(enrollment)
@@ -150,7 +164,12 @@ def enroll_device(payload: DeviceEnrollRequest, db: Session = Depends(get_db)) -
         )
     )
     db.commit()
-    return DeviceEnrollResponse(device_id=device.id, enrollment_id=enrollment.id, status=enrollment.status)
+    return DeviceEnrollResponse(
+        device_id=device.id,
+        enrollment_id=enrollment.id,
+        device_token=raw_device_token,
+        status=enrollment.status,
+    )
 
 
 class QREnrollmentTokenRequest(BaseModel):
@@ -189,7 +208,13 @@ class AlertOut(BaseModel):
 
 
 @app.post("/api/v1/enrollment/qr-token", response_model=QREnrollmentTokenResponse, status_code=status.HTTP_201_CREATED)
-def create_qr_enrollment_token(payload: QREnrollmentTokenRequest, db: Session = Depends(get_db)) -> QREnrollmentTokenResponse:
+def create_qr_enrollment_token(
+    payload: QREnrollmentTokenRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> QREnrollmentTokenResponse:
+    if payload.organization_id != current_user.organization_id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Cross-organization access forbidden")
     org = db.get(Organization, payload.organization_id)
     if not org:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Organization not found")
@@ -198,6 +223,14 @@ def create_qr_enrollment_token(payload: QREnrollmentTokenRequest, db: Session = 
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="User not found in organization")
 
     token = secrets.token_urlsafe(24)
+    db.add(
+        EnrollmentToken(
+            token_hash=hash_token(token),
+            organization_id=org.id,
+            user_id=user.id,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=15),
+        )
+    )
     db.add(
         AuditLog(
             organization_id=org.id,
@@ -216,10 +249,16 @@ def create_qr_enrollment_token(payload: QREnrollmentTokenRequest, db: Session = 
 
 
 @app.post("/api/v1/monitoring/checkin", response_model=HealthCheckinResponse, status_code=status.HTTP_201_CREATED)
-def device_checkin(payload: HealthCheckinRequest, db: Session = Depends(get_db)) -> HealthCheckinResponse:
+def device_checkin(
+    payload: HealthCheckinRequest,
+    x_device_token: str = Header(..., alias="X-Device-Token"),
+    db: Session = Depends(get_db),
+) -> HealthCheckinResponse:
     device = db.get(Device, payload.device_id)
-    if not device:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+    if not device or not device.device_token_hash or not hmac.compare_digest(
+        hash_token(x_device_token), device.device_token_hash
+    ):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid device credentials")
 
     snapshot = DeviceHealthSnapshot(
         device_id=device.id,
@@ -267,9 +306,10 @@ def device_checkin(payload: HealthCheckinRequest, db: Session = Depends(get_db))
 def list_alerts(
     device_id: str | None = Query(default=None),
     acknowledged: bool | None = Query(default=None),
+    current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ) -> list[AlertOut]:
-    stmt = select(Alert)
+    stmt = select(Alert).where(Alert.organization_id == current_user.organization_id)
     if device_id is not None:
         stmt = stmt.where(Alert.device_id == device_id)
     if acknowledged is not None:
@@ -290,9 +330,13 @@ def list_alerts(
 
 
 @app.post("/api/v1/alerts/{alert_id}/acknowledge", response_model=AlertOut)
-def acknowledge_alert(alert_id: str, db: Session = Depends(get_db)) -> AlertOut:
+def acknowledge_alert(
+    alert_id: str,
+    current_user: User = Depends(require_role("admin", "analyst")),
+    db: Session = Depends(get_db),
+) -> AlertOut:
     alert = db.get(Alert, alert_id)
-    if not alert:
+    if not alert or alert.organization_id != current_user.organization_id:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Alert not found")
     alert.acknowledged = True
     db.add(

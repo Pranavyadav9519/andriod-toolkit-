@@ -28,14 +28,25 @@ def test_desktop_agent_collects_and_checks_in() -> None:
 
     with TestClient(app) as client:
         org_id = client.post("/api/v1/organizations", json={"name": "DesktopOrg"}).json()["id"]
-        with SessionLocal() as db:
-            user = User(organization_id=org_id, email="desk@org.test", full_name="Desk User")
-            db.add(user)
-            db.commit()
-            user_id = user.id
+        reg = client.post(
+            "/api/v1/auth/register",
+            json={
+                "organization_id": org_id,
+                "email": "desk@org.test",
+                "full_name": "Desk User",
+                "password": "StrongPassword123!",
+                "role_name": "analyst",
+            },
+        )
+        user_id = reg.json()["id"]
+        token = client.post(
+            "/api/v1/auth/login",
+            json={"email": "desk@org.test", "password": "StrongPassword123!"},
+        ).json()["access_token"]
 
-        device_id = client.post(
+        enroll = client.post(
             "/api/v1/enrollment",
+            headers={"Authorization": f"Bearer {token}"},
             json={
                 "organization_id": org_id,
                 "user_id": user_id,
@@ -44,7 +55,7 @@ def test_desktop_agent_collects_and_checks_in() -> None:
                 "consent_scope": "health",
                 "consent_granted": True,
             },
-        ).json()["device_id"]
+        ).json()
 
-        res = desktop_agent.send_checkin("http://testserver", device_id, client=client)
+        res = desktop_agent.send_checkin("http://testserver", enroll["device_id"], enroll["device_token"], client=client)
         assert res["snapshot_id"]

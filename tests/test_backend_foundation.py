@@ -25,15 +25,27 @@ def test_organization_and_authorized_device_enrollment() -> None:
         assert org_resp.status_code == 201
         org_id = org_resp.json()["id"]
 
-        with SessionLocal() as db:
-            user = User(organization_id=org_id, email="analyst@acme.test", full_name="Analyst")
-            db.add(user)
-            db.commit()
-            user_id = user.id
+        reg = client.post(
+            "/api/v1/auth/register",
+            json={
+                "organization_id": org_id,
+                "email": "analyst@acme.test",
+                "full_name": "Analyst",
+                "password": "StrongPassword123!",
+                "role_name": "analyst",
+            },
+        )
+        user_id = reg.json()["id"]
+        token = client.post(
+            "/api/v1/auth/login",
+            json={"email": "analyst@acme.test", "password": "StrongPassword123!"},
+        ).json()["access_token"]
+        headers = {"Authorization": f"Bearer {token}"}
 
         # Missing consent must be rejected
         denied = client.post(
             "/api/v1/enrollment",
+            headers=headers,
             json={
                 "organization_id": org_id,
                 "user_id": user_id,
@@ -48,6 +60,7 @@ def test_organization_and_authorized_device_enrollment() -> None:
         # Authorized enrollment succeeds
         ok = client.post(
             "/api/v1/enrollment",
+            headers=headers,
             json={
                 "organization_id": org_id,
                 "user_id": user_id,

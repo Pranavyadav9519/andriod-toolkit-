@@ -33,6 +33,7 @@ def test_screen_share_and_application_inventory() -> None:
 
         device_id = client.post(
             "/api/v1/enrollment",
+            headers=headers,
             json={
                 "organization_id": org_id,
                 "user_id": user_id,

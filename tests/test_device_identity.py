@@ -33,6 +33,7 @@ def test_list_and_revoke_device_with_rbac() -> None:
 
         enroll = client.post(
             "/api/v1/enrollment",
+            headers=headers,
             json={
                 "organization_id": org_id,
                 "user_id": user_id,

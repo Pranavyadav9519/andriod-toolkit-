@@ -67,6 +67,7 @@ class Device(Base):
     os_version: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     model: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     manufacturer: Mapped[str] = mapped_column(String(120), default="", nullable=False)
+    device_token_hash: Mapped[str] = mapped_column(String(128), default="", nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     organization: Mapped["Organization"] = relationship(back_populates="devices")
@@ -206,3 +207,20 @@ class ApplicationInventoryItem(Base):
     version: Mapped[str] = mapped_column(String(64), default="", nullable=False)
     install_source: Mapped[str] = mapped_column(String(120), default="", nullable=False)
     synced_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class EnrollmentToken(Base):
+    __tablename__ = "enrollment_tokens"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=_uuid)
+    token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False, index=True)
+    organization_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id: Mapped[str] = mapped_column(
+        String(36), ForeignKey("users.id", ondelete="CASCADE"), nullable=False
+    )
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    used_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
